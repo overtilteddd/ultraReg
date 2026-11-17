@@ -1071,8 +1071,11 @@ public partial class Form1 : Form
     {
       await Task.Run((Action) (() =>
       {
-        puzzleEngine.Initialize(true);
-        IconLocatorEngine.Initialize(true);
+        // Отключаем DML для пазла, так как модель se2006.onnx падает с ошибкой LayerNormalization
+        puzzleEngine.Initialize(false); 
+        
+        // Для иконок оставляем DML (если он тоже упадет, программа сама перейдет на CPU)
+        IconLocatorEngine.Initialize(true); 
       })).WaitAsync(Form1.CaptchaInitializationTimeout);
       if (!puzzleEngine.IsInitialized || !IconLocatorEngine.IsInitialized)
         throw new InvalidOperationException("Одна из локальных CAPTCHA-моделей не перешла в готовое состояние.");
@@ -1263,6 +1266,7 @@ public partial class Form1 : Form
         Form1.customDatePicker.Load();
         Program.StartupLog("Form1_Load: DatePicker_Custom.Load completed");
         Form1.customDatePicker.background.Location = new System.Drawing.Point(this.slet_button.Left, this.slet_button.Top + 10 - Form1.customDatePicker.background.Height);
+        Form1.customDatePicker.background.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         Form1.customDatePicker.background_slots_aval.Location = new System.Drawing.Point(Form1.customDatePicker.background.Right + 12, Form1.customDatePicker.background.Top);
         this.Controls.Add((Control) Form1.customDatePicker.background);
         this.Controls.Add((Control) Form1.customDatePicker.background_slots_aval);
@@ -4275,7 +4279,8 @@ label_71:
           
           List<(int X, int Y)> coords = new List<(int X, int Y)> { (x, y) };
           string validateResp = Form1.ValidateCaptchaV1(token, coords, Form1.needData[Form1.now_car_index].FacilityId, Form1.needData[Form1.now_car_index].ReservationId, wantSlots, Form1.needData[Form1.now_car_index].EncryptedTso);
-          Thread.Sleep(250); 
+          //TODO не понятно что с паузой на локальной машине
+          Thread.Sleep(10); 
 
           if (validateResp == null) { stepFailed = true; break; }
 
@@ -6308,76 +6313,71 @@ label_71:
       linearGradientBrush.Dispose();
     }
 
-       public void Add_picker()
+         public void Add_picker()
     {
       if (this.pickerCount >= this.dateTimePicker.Length)
         return;
 
-      // 1. Левый пикер (Дата и время) с фиксированной шириной
-      this.dateTimePicker[this.pickerCount] = (DateTimePicker) new Form1.DarkDateTimePicker();
+      if (this.background == null)
+      {
+          this.background = new PictureBox();
+          this.background.Size = new System.Drawing.Size(300, 200);
+      }
+
+      // 1. Левый пикер (Дата и время) - делаем чуть шире (150px)
+      this.dateTimePicker[this.pickerCount] = new Form1.DarkDateTimePicker();
       this.dateTimePicker[this.pickerCount].Location = new System.Drawing.Point(10, 50 + this.pickerCount * 30);
-      this.dateTimePicker[this.pickerCount].Width = 135; // ФИКСИРУЕМ ШИРИНУ
+      this.dateTimePicker[this.pickerCount].Width = 150; 
       this.dateTimePicker[this.pickerCount].Format = DateTimePickerFormat.Custom;
-      this.background.Controls.Add((Control) this.dateTimePicker[this.pickerCount]);
-      this.dateTimePicker[this.pickerCount].Font = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
-      this.dateTimePicker[this.pickerCount].CalendarFont = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
+      this.dateTimePicker[this.pickerCount].Anchor = AnchorStyles.Top | AnchorStyles.Left; 
+      this.background.Controls.Add((Control)this.dateTimePicker[this.pickerCount]);
 
       // 2. Правый пикер (До какого часа)
-      this.dateTimePicker_last[this.pickerCount] = (DateTimePicker) new Form1.DarkDateTimePicker();
-      this.dateTimePicker_last[this.pickerCount].Location = new System.Drawing.Point(10 + 135 + 5, 50 + this.pickerCount * 30);
-      this.dateTimePicker_last[this.pickerCount].Width = this.background.Width - 20 - 135 - 5; // ВЫСЧИТЫВАЕМ ОСТАТОК
+      this.dateTimePicker_last[this.pickerCount] = new Form1.DarkDateTimePicker();
+      this.dateTimePicker_last[this.pickerCount].Location = new System.Drawing.Point(165, 50 + this.pickerCount * 30); // Сдвигаем вправо из-за ширины левого
+      this.dateTimePicker_last[this.pickerCount].Width = this.background.Width - 195; 
+      this.dateTimePicker_last[this.pickerCount].Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right; 
       this.dateTimePicker_last[this.pickerCount].Format = DateTimePickerFormat.Custom;
       this.dateTimePicker_last[this.pickerCount].ShowUpDown = true;
-      this.background.Controls.Add((Control) this.dateTimePicker_last[this.pickerCount]);
-      this.dateTimePicker_last[this.pickerCount].Font = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
-      this.dateTimePicker_last[this.pickerCount].CalendarFont = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
+      this.background.Controls.Add((Control)this.dateTimePicker_last[this.pickerCount]);
+
+      if (this.font != null)
+      {
+          this.dateTimePicker[this.pickerCount].Font = new Font(Form1.UiFontFamily(this.font), 9f, FontStyle.Bold);
+          this.dateTimePicker[this.pickerCount].CalendarFont = new Font(Form1.UiFontFamily(this.font), 9f, FontStyle.Bold);
+          this.dateTimePicker_last[this.pickerCount].Font = new Font(Form1.UiFontFamily(this.font), 9f, FontStyle.Bold);
+          this.dateTimePicker_last[this.pickerCount].CalendarFont = new Font(Form1.UiFontFamily(this.font), 9f, FontStyle.Bold);
+      }
       
-      DateTimePicker dateTimePicker1 = this.dateTimePicker_last[this.pickerCount]; // <--- ВОЗВРАЩАЕМ ПЕРЕМЕННУЮ
-      int year1 = DateTime.Now.Year;
-      DateTime now1 = DateTime.Now;
-      int month1 = now1.Month;
-      now1 = DateTime.Now;
-      int day1 = now1.Day;
-      DateTime dateTime1 = new DateTime(year1, month1, day1, 0, 0, 0);
-      dateTimePicker1.MinDate = dateTime1;
-      
-      DateTimePicker dateTimePicker2 = this.dateTimePicker_last[this.pickerCount];
-      now1 = DateTime.Now;
-      int year2 = now1.Year;
-      DateTime now2 = DateTime.Now;
-      int month2 = now2.Month;
-      now2 = DateTime.Now;
-      int day2 = now2.Day;
-      DateTime dateTime2 = new DateTime(year2, month2, day2, 0, 0, 0);
-      dateTimePicker2.Value = dateTime2;
-      this.dateTimePicker_last[this.pickerCount].CustomFormat = " до HH:00";
+      this.dateTimePicker_last[this.pickerCount].MinDate = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0);
+      this.dateTimePicker_last[this.pickerCount].Value = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0);
+      this.dateTimePicker_last[this.pickerCount].CustomFormat = "до HH:00";
       
       this.dateTimePicker_last[this.pickerCount].SendToBack();
       this.dateTimePicker[this.pickerCount].ValueChanged += new EventHandler(this.Change_picker_value);
       
-      DateTimePicker dateTimePicker3 = this.dateTimePicker[this.pickerCount];
-      int year3 = DateTime.Now.Year;
-      DateTime dateTime3 = DateTime.Now;
-      int month3 = dateTime3.Month;
-      dateTime3 = DateTime.Now;
-      int day3 = dateTime3.Day;
-      DateTime dateTime4 = new DateTime(year3, month3, day3, 0, 0, 0);
-      dateTimePicker3.MinDate = dateTime4;
-      this.dateTimePicker[this.pickerCount].CustomFormat = "(dd:MM:yyyy|ВРЕМЯ HH:00";
+      this.dateTimePicker[this.pickerCount].MinDate = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0);
       
-      dateTime3 = DateTime.Today;
+      // КОРОТКИЙ ФОРМАТ, ЧТОБЫ ВСЁ ВЛЕЗЛО (без слова ВРЕМЯ)
+      this.dateTimePicker[this.pickerCount].CustomFormat = "dd.MM.yyyy  HH:00"; 
+      
+      DateTime dateTime3 = DateTime.Today;
       dateTime3 = dateTime3.AddDays(1.0);
       this.dateTimePicker[this.pickerCount].Value = dateTime3.AddHours((double) Random.Shared.Next(0, 23));
       
       // 3. Кнопка (стрелочка)
       this.succes[this.pickerCount] = new PictureBox();
-      this.succes[this.pickerCount].Location = new System.Drawing.Point(this.dateTimePicker_last[this.pickerCount].Right - this.dateTimePicker_last[this.pickerCount].Height, 50 + this.pickerCount * 30);
-      this.succes[this.pickerCount].Width = this.dateTimePicker_last[this.pickerCount].Height;
+      this.succes[this.pickerCount].Location = new System.Drawing.Point(this.background.Width - 30, 50 + this.pickerCount * 30);
+      this.succes[this.pickerCount].Width = 20;
       this.succes[this.pickerCount].Height = this.dateTimePicker_last[this.pickerCount].Height;
+      this.succes[this.pickerCount].Anchor = AnchorStyles.Top | AnchorStyles.Right; 
       this.succes[this.pickerCount].BorderStyle = BorderStyle.None;
       this.succes[this.pickerCount].BackColor = Color.Transparent;
       this.succes[this.pickerCount].SizeMode = PictureBoxSizeMode.StretchImage;
-      this.succes[this.pickerCount].Image = (Image) Resources.down_arrow;
+      
+      if (Resources.down_arrow != null)
+          this.succes[this.pickerCount].Image = (Image) Resources.down_arrow;
+          
       this.background.Controls.Add((Control) this.succes[this.pickerCount]);
       this.dateTimePicker_last[this.pickerCount].SendToBack();
       this.succes[this.pickerCount].BringToFront();
