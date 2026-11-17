@@ -114,7 +114,7 @@ public partial class Form1 : Form
   private static bool lastRequestWas429 = false;
   private static bool randomStart = false;
   private static bool enableKeepAliveLogic = false;
-  private static bool isCreateReservation = false;
+  private static bool isCreateReservation = true;
   private static string[] datesArray;
   private static bool CheckDatesWork = false;
   private static readonly SemaphoreSlim CheckDatesGate = new SemaphoreSlim(1, 1);
@@ -393,23 +393,36 @@ public partial class Form1 : Form
     return Form1.UiFontFamily(collection, "Tilda Sans VF Light");
   }
 
+  private static System.Media.SoundPlayer _currentPlayer;
+
   private static void PlayOptionalSound(string resourceName, Func<Stream> resourceFactory)
   {
     try
     {
-      SoundPlayer soundPlayer = new SoundPlayer(resourceFactory());
-      lock (Form1._soundLock)
+      string soundPath = Path.Combine(AppContext.BaseDirectory, "sounds", resourceName + ".wav");
+        
+      if (File.Exists(soundPath))
       {
-        Form1.sp = soundPlayer;
-        Form1.sp.Play();
+        // Останавливаем предыдущий звук, если он еще играет
+        _currentPlayer?.Stop(); 
+            
+        // Создаем новый плеер и запускаем асинхронно
+        _currentPlayer = new System.Media.SoundPlayer(soundPath);
+        _currentPlayer.Play(); 
+            
+        Program.RuntimeLog("DEBUG", "Audio", "Play", $"Звук '{resourceName}' отправлен на воспроизведение.");
+      }
+      else
+      {
+        Program.RuntimeLog("DEBUG", "Audio", "Play", $"Файл звука не найден: {soundPath}");
       }
     }
     catch (Exception ex)
     {
-      Program.RuntimeLog("WARN", "Audio", "Play", $"Optional sound '{resourceName}' unavailable; continuing without audio.");
+      Program.RuntimeLog("WARN", "Audio", "Play", $"Ошибка воспроизведения звука '{resourceName}': {ex.Message}");
     }
   }
-
+  
   private static string sc_token_save
   {
     get
@@ -423,7 +436,32 @@ public partial class Form1 : Form
         Form1._sc_token_save = value;
     }
   }
+  
+  private async Task TestAllSoundsAsync()
+  {
+    // Ждем 10 секунд, чтобы программа успела полностью загрузиться
+    await Task.Delay(10000); 
+    
+    Program.RuntimeLog("INFO", "Audio", "Test", "Начинаем тест звуков (10 секунд прошло)...");
 
+    // Список звуков, которые вызывает программа
+    string[] sounds = { "on", "off", "reg", "not", "sub_lo" };
+    
+    foreach (string sound in sounds)
+    {
+      Program.RuntimeLog("INFO", "Audio", "Test", $"Воспроизведение: {sound}.wav");
+        
+      // Вызываем твой метод. Второй параметр (Func<Stream>) передаем как null, 
+      // так как мы переписали метод на чтение из папки.
+      PlayOptionalSound(sound, null);
+        
+      // Пауза 2 секунды, чтобы звуки не сливались в кашу
+      await Task.Delay(2000); 
+    }
+    
+    Program.RuntimeLog("INFO", "Audio", "Test", "Тест звуков успешно завершен.");
+  }
+  
   public Form1()
   {
     Program.StartupLog("Form1 constructor entered");
@@ -440,9 +478,11 @@ public partial class Form1 : Form
     }
   }
 
-  [DllImport("user32.dll")]
+
+
   private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+  
   public static string EncodeDecrypt(string str, ushort secretKey)
   {
     var sb = new System.Text.StringBuilder(str.Length);
@@ -2273,9 +2313,11 @@ label_71:
           }
           if (Form1.manyReqResp && Form1.status_work != "slot_detect" && !Form1.GetSlotThreadstop)
           {
-            if (millisecondsRemaining > 0L && millisecondsRemaining < 15000L)
+            // Если мы в окне страйка (от +15 сек до -15 сек), мы НЕ ЖДЕМ 3-4 секунды, а опрашиваем быстро
+            if (millisecondsRemaining <= 15000L && millisecondsRemaining >= -15000L)
             {
-              Program.RuntimeLog("INFO", "Strike", "Trigger", $"Backoff of {Form1.too_many_time}ms skipped: target window is {millisecondsRemaining}ms away.");
+              Program.RuntimeLog("INFO", "Strike", "Trigger", $"Backoff skipped: inside strike window ({millisecondsRemaining}ms). Fast retry.");
+              Thread.Sleep(200); // Микро-пауза, чтобы сервер не забанил за спам
             }
             else
             {
@@ -2353,7 +2395,7 @@ label_71:
             isCheckBefore40sec = true;
             await Task.Delay(new Random().Next(0, 6000));
           }
-          else if (millisecondsRemaining <= -1L && millisecondsRemaining >= -500L && !strikeModeAttempted)
+          else if (millisecondsRemaining <= -1L && millisecondsRemaining >= -15000L && !strikeModeAttempted)
           {
             strikeModeAttempted = true;
             shouldMakeRequest = true;
@@ -2546,7 +2588,7 @@ label_71:
                   }
                   else if (isCheckBefore40sec)
                   {
-                    (NoDriver.Cdp.Runtime.RemoteObject, NoDriver.Cdp.Runtime.ExceptionDetails) async1 = await Form1.StaticTab.EvaluateAsync("location.reload();");
+                    
                   }
                   else if ((flag || text == "Forbidden" || currentUrl.Contains("forbidden") || text == "403") && !currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?"))
                   {
@@ -3175,279 +3217,449 @@ label_71:
     }
   }
 
+  private static async Task<string> FindLastDraftReservationUrlAsync()
+{
+    string searchUrl = "https://eopp.epd-portal.ru/reservations-api/v1/Search";
+    
+    var payloadObj = new
+    {
+        commonParams = new
+        {
+            sortColumn = "",
+            isDescSort = false,
+            pageIndex = 1,
+            pageSize = 5
+        },
+        filters = new
+        {
+            search = "",
+            statuses = new[] { 1 }, // 1 = Черновик
+            reservationNum = "",
+            authorUserId = (string)null,
+            userId = "",
+            fio = "",
+            transportationType = (string)null,
+            isLoaded = (string)null,
+            isSpecialCargo = false,
+            country = "",
+            filterCountryName = "",
+            mapp = "",
+            filterAPP = "",
+            creationDateFrom = "",
+            creationDateTo = "",
+            regNumber = "",
+            driver = "",
+            inn = "",
+            userInn = "",
+            source = "",
+            eventId = (string)null,
+            isControl = (string)null,
+            tag = new string[] { },
+            borderCrossPlan = "",
+            borderCrossFact = "",
+            timeslots = new
+            {
+                filterByDate = false,
+                dateFrom = (string)null,
+                dateTo = (string)null,
+                timeFrom = (string)null,
+                timeTo = (string)null
+            }
+        }
+    };
+
+    string escapedJson = JsonConvert.SerializeObject(payloadObj)
+        .Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r");
+
+    string script = $@"
+    (function() {{
+        try {{
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '{searchUrl}', false);
+            xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.setRequestHeader('Facilitymode', 'false');
+            xhr.setRequestHeader('User-Local-Time', new Date().toISOString());
+            xhr.send('{escapedJson}');
+            
+            if (xhr.status >= 200 && xhr.status < 300) return xhr.responseText;
+            return 'HTTP ' + xhr.status + ': ' + xhr.responseText;
+        }} catch (e) {{
+            return 'error: ' + e.message;
+        }}
+    }})();";
+
+    string resp = await EvalJSAsync(script);
+    
+    // Сохраняем ответ для отладки (пригодится, если снова не найдет)
+    try { File.WriteAllText(Path.Combine(Form1.exeDirectory, "search_response_debug.json"), resp ?? "null"); } catch { }
+
+    if (string.IsNullOrWhiteSpace(resp) || (!resp.TrimStart().StartsWith("{") && !resp.TrimStart().StartsWith("[")))
+    {
+        Program.RuntimeLog("WARN", "Registration", "DraftLookup", "Не удалось получить список заявок: " + resp);
+        return null;
+    }
+
+    try
+    {
+        JToken root = JToken.Parse(resp);
+        JArray items = null;
+
+        // Рекурсивный поиск массива, в котором есть объекты с ID
+        Func<JToken, JArray> findArray = null;
+        findArray = (token) =>
+        {
+            if (token is JArray arr)
+            {
+                if (arr.Count > 0 && arr[0] is JObject obj && (obj["id"] != null || obj["reservationId"] != null))
+                    return arr;
+                foreach (var item in arr)
+                {
+                    var res = findArray(item);
+                    if (res != null) return res;
+                }
+            }
+            else if (token is JObject obj)
+            {
+                foreach (var prop in obj.Properties())
+                {
+                    var res = findArray(prop.Value);
+                    if (res != null) return res;
+                }
+            }
+            return null;
+        };
+
+        items = findArray(root);
+
+        if (items == null || items.Count == 0)
+        {
+            Program.RuntimeLog("WARN", "Registration", "DraftLookup", "Список заявок пуст. Сохранен в search_response_debug.json");
+            return null;
+        }
+
+        // Берем первую заявку (самую свежую)
+        JToken bestItem = items.First;
+        string id = bestItem["id"]?.ToString() ?? bestItem["reservationId"]?.ToString();
+
+        if (string.IsNullOrEmpty(id))
+        {
+            Program.RuntimeLog("WARN", "Registration", "DraftLookup", "В ответе найден список, но нет поля id/reservationId.");
+            return null;
+        }
+
+        string url = $"https://eopp.epd-portal.ru/ru/reservations/reservation/{id}/edit";
+        Program.RuntimeLog("INFO", "Registration", "DraftLookup", $"Автоматически найден черновик: {id}");
+        return url;
+    }
+    catch (Exception ex)
+    {
+        Program.RuntimeLog("ERROR", "Registration", "DraftLookup", "Ошибка парсинга списка заявок.", ex);
+        return null;
+    }
+}
+
   private static async Task _intercept_NetworkResponse_NEW()
   {
     try
     {
       if (!File.Exists(Path.Combine(Form1.exeDirectory, "cars.txt")))
-        ((TextWriter) File.CreateText(Path.Combine(Form1.exeDirectory, "cars.txt"))).Dispose();
+        File.CreateText(Path.Combine(Form1.exeDirectory, "cars.txt")).Dispose();
+
       string[] rawCarsLines = File.ReadAllLines(Path.Combine(Form1.exeDirectory, "cars.txt"));
-      string[] carsLinks = ((IEnumerable<string>) rawCarsLines).Where<string>((Func<string, bool>) (carLine => !string.IsNullOrWhiteSpace(carLine))).Select<string, string>((Func<string, string>) (carLine => carLine.Trim())).ToArray<string>();
-      int skippedEmptyLines = rawCarsLines.Length - carsLinks.Length;
-      if (skippedEmptyLines > 0)
-        Program.RuntimeLog("WARN", "Registration", "CarsList", $"cars.txt: {skippedEmptyLines} empty line(s) ignored; {carsLinks.Length} car link(s) left.");
-      if (carsLinks.Length > Form1.needData.Length && Form1.needData.Length < 20)
+
+      string[] carsLinks = rawCarsLines
+        .Where(carLine => !string.IsNullOrWhiteSpace(carLine))
+        .Select(carLine => carLine.Trim())
+        .ToArray();
+
+      // === ЖЕСТКАЯ ПРИВЯЗКА К ТЕКУЩЕЙ ВКЛАДКЕ ===
+      if (carsLinks.Length == 0)
       {
-        Form1.ReservationData[] grownNeedData = new Form1.ReservationData[Math.Min(carsLinks.Length, 20)];
-        Array.Copy((Array) Form1.needData, (Array) grownNeedData, Form1.needData.Length);
-        Form1.needData = grownNeedData;
-        Program.RuntimeLog("INFO", "Registration", "CarsList", $"Car slots expanded to {Form1.needData.Length} to match cars.txt.");
-        grownNeedData = (Form1.ReservationData[]) null;
-      }
-      if (carsLinks.Length > Form1.needData.Length)
-        Program.RuntimeLog("WARN", "Registration", "CarsList", $"cars.txt has {carsLinks.Length} car link(s), but only {Form1.needData.Length} can be processed (limit {20}); the last {carsLinks.Length - Form1.needData.Length} line(s) will be ignored.");
-      int carsCountInFile = Form1.carsCount = carsLinks.Length == 0 ? 1 : Math.Min(carsLinks.Length, Form1.needData.Length);
-      Program.RuntimeLog("INFO", "Registration", "CarsList", $"cars.txt: {Form1.carsCount} car(s) to process; slots={Form1.needData.Length}; rawLines={rawCarsLines.Length}.");
-      for (int nowLinkI = 0; nowLinkI < Form1.needData.Length && nowLinkI < carsCountInFile; ++nowLinkI)
-      {
-        try
+        string tabUrl = Form1.StaticTab?.Target?.Url ?? "";
+
+        // Если в текущей вкладке открыта заявка, берем ТОЛЬКО её
+        if (tabUrl.Contains("/reservations/reservation/"))
         {
-          object obj;
-          if (carsLinks.Length != 0)
+          Program.RuntimeLog("INFO", "Registration", "CarsList", "Взята текущая открытая заявка из браузера.");
+          carsLinks = new[] { tabUrl };
+        }
+        else
+        {
+          // Если ты на главной странице, ТОЛЬКО ТОГДА ищем черновик
+          Program.RuntimeLog("INFO", "Registration", "CarsList",
+            "Текущая вкладка не является заявкой. Ищем последний черновик...");
+          string draftUrl = await Form1.FindLastDraftReservationUrlAsync();
+          if (!string.IsNullOrEmpty(draftUrl))
           {
-            obj = (object) carsLinks[nowLinkI];
+            carsLinks = new[] { draftUrl };
           }
           else
           {
-            Tab staticTab = Form1.StaticTab;
-            if (staticTab == (Tab) null)
+            Program.RuntimeLog("ERROR", "Registration", "CarsList",
+              "ОШИБКА: Не удалось найти черновик. Откройте заявку в браузере вручную!");
+            return;
+          }
+        }
+
+        if (carsLinks.Length > Form1.needData.Length && Form1.needData.Length < 20)
+        {
+          Form1.ReservationData[] grownNeedData = new Form1.ReservationData[Math.Min(carsLinks.Length, 20)];
+          Array.Copy(Form1.needData, grownNeedData, Form1.needData.Length);
+          Form1.needData = grownNeedData;
+          Program.RuntimeLog("INFO", "Registration", "CarsList",
+            $"Car slots expanded to {Form1.needData.Length} to match cars.txt.");
+        }
+
+        if (carsLinks.Length > Form1.needData.Length)
+          Program.RuntimeLog("WARN", "Registration", "CarsList",
+            $"cars.txt has {carsLinks.Length} car link(s), but only {Form1.needData.Length} can be processed (limit {20}); the last {carsLinks.Length - Form1.needData.Length} line(s) will be ignored.");
+
+        int carsCountInFile =
+          Form1.carsCount = carsLinks.Length == 0 ? 1 : Math.Min(carsLinks.Length, Form1.needData.Length);
+        Program.RuntimeLog("INFO", "Registration", "CarsList",
+          $"cars.txt: {Form1.carsCount} car(s) to process; slots={Form1.needData.Length}; rawLines={rawCarsLines.Length}.");
+
+        for (int nowLinkI = 0; nowLinkI < Form1.needData.Length && nowLinkI < carsCountInFile; ++nowLinkI)
+        {
+          try
+          {
+            string currentUrl = carsLinks.Length != 0 ? carsLinks[nowLinkI] : (Form1.StaticTab?.Target?.Url ?? "");
+
+            if (string.IsNullOrEmpty(currentUrl))
             {
-              obj = (object) null;
-            }
-            else
-            {
-              Target.TargetInfo target = staticTab.Target;
-              obj = target != (Target.TargetInfo) null ? (object) target.Url : (object) (string) null;
-              target = (Target.TargetInfo) null;
-            }
-            if (obj == null)
-              obj = (object) "";
-            staticTab = (Tab) null;
-          }
-          string currentUrl = (string) obj;
-          if (string.IsNullOrEmpty(currentUrl))
-          {
-            Program.RuntimeLog("WARN", "Registration", "CarsList", $"Car link #{nowLinkI + 1} is empty; loading stopped, {nowLinkI} car(s) loaded of {carsCountInFile}.");
-            Form1.carsCount = nowLinkI == 0 ? 1 : nowLinkI;
-            break;
-          }
-          Tab staticTab2 = Form1.StaticTab;
-          object obj2;
-          if (staticTab2 == (Tab) null)
-          {
-            obj2 = (object) null;
-          }
-          else
-          {
-            Target.TargetInfo target2 = staticTab2.Target;
-            obj2 = target2 != (Target.TargetInfo) null ? (object) target2.TargetId : (object) (Target.TargetID) null;
-            target2 = (Target.TargetInfo) null;
-          }
-          Tab staticTab3 = Form1.StaticTab;
-          object obj3;
-          if (staticTab3 == (Tab) null)
-          {
-            obj3 = (object) null;
-          }
-          else
-          {
-            NoDriver.Core.Runtime.Browser browser = staticTab3.Browser;
-            if (browser == null)
-            {
-              obj3 = (object) null;
-            }
-            else
-            {
-              Tab mainTab = browser.MainTab;
-              if (mainTab == (Tab) null)
-              {
-                obj3 = (object) null;
-              }
-              else
-              {
-                Target.TargetInfo target3 = mainTab.Target;
-                obj3 = target3 != (Target.TargetInfo) null ? (object) target3.TargetId : (object) (Target.TargetID) null;
-                target3 = (Target.TargetInfo) null;
-              }
-              mainTab = (Tab) null;
-            }
-            browser = (NoDriver.Core.Runtime.Browser) null;
-          }
-          string text = "";
-          string[] array = currentUrl.Split('/', StringSplitOptions.None);
-          for (int num2 = array.Length - 1; num2 >= 0; --num2)
-          {
-            if (array[num2].Length == 36 && array[num2].Contains("-"))
-            {
-              text = array[num2];
+              Program.RuntimeLog("WARN", "Registration", "CarsList",
+                $"Car link #{nowLinkI + 1} is empty; loading stopped, {nowLinkI} car(s) loaded of {carsCountInFile}.");
+              Form1.carsCount = nowLinkI == 0 ? 1 : nowLinkI;
               break;
             }
-          }
-          if (!string.IsNullOrEmpty(text))
-          {
-            string value = "https://eopp.epd-portal.ru/reservations-api/v1/" + text;
-            string str = await Form1.EvalJSAsync($"\r\n(function() {{\r\n    try {{\r\n        const xhr = new XMLHttpRequest();\r\n        xhr.open('GET', '{value}', false); // false = синхронный\r\n        xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');\r\n        xhr.setRequestHeader('Accept-Language', 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7');\r\n        xhr.setRequestHeader('Origin', 'https://eopp.epd-portal.ru');\r\n        xhr.setRequestHeader('Referer', '{currentUrl?.Replace("'", "\\'") ?? ""}');\r\n        xhr.setRequestHeader('User-Agent', navigator.userAgent);\r\n        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');\r\n        xhr.send();\r\n        \r\n        if (xhr.status === 400) return xhr.responseText;\r\n        if (xhr.status >= 200 && xhr.status < 300) return xhr.responseText;\r\n        return JSON.stringify({{ error: 'HTTP ' + xhr.status }});\r\n    }} catch (error) {{\r\n        return JSON.stringify({{ error: error.message }});\r\n    }}\r\n}})();\r\n");
-            string text2 = str?.ToString() ?? "";
-            str = (string) null;
-            if (!string.IsNullOrEmpty(text2) && text2.StartsWith("{") && text2.Contains("\"error\""))
+
+            string text = "";
+            string[] array = currentUrl.Split('/', StringSplitOptions.None);
+            for (int num2 = array.Length - 1; num2 >= 0; --num2)
             {
-              try
+              if (array[num2].Length == 36 && array[num2].Contains("-"))
               {
-                JObject val = JObject.Parse(text2);
-                if (val["status"] != null && (int) val["status"] == 200)
-                {
-                  text2 = val["text"]?.ToString() ?? "";
-                  val = (JObject) null;
-                }
-                else
-                  break;
-              }
-              catch
-              {
+                text = array[num2];
+                break;
               }
             }
-            if (!string.IsNullOrEmpty(text2))
+
+            if (!string.IsNullOrEmpty(text))
             {
-              if (Form1.check_time && !text2.Contains("data:image/gif;base64") && text2.Length > 70 && text2.Contains("driverData") && text2.Contains("vehicleData") && text2.Contains("id") && !text2.Contains("\"error\"") && !text2.Contains("<html>"))
+              string value = "https://eopp.epd-portal.ru/reservations-api/v1/" + text;
+              string str = await Form1.EvalJSAsync($@"
+(function() {{
+    try {{
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', '{value}', false); 
+        xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+        xhr.setRequestHeader('Accept-Language', 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7');
+        xhr.setRequestHeader('Origin', 'https://eopp.epd-portal.ru');
+        xhr.setRequestHeader('Referer', '{currentUrl?.Replace("'", "\\'") ?? ""}');
+        xhr.setRequestHeader('User-Agent', navigator.userAgent);
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.send();
+        
+        if (xhr.status === 400) return xhr.responseText;
+        if (xhr.status >= 200 && xhr.status < 300) return xhr.responseText;
+        return JSON.stringify({{ error: 'HTTP ' + xhr.status }});
+    }} catch (error) {{
+        return JSON.stringify({{ error: error.message }});
+    }}
+}})();
+");
+
+              string text2 = str?.ToString() ?? "";
+
+              if (!string.IsNullOrEmpty(text2) && text2.StartsWith("{") && text2.Contains("\"error\""))
               {
                 try
                 {
-                  JObject val2 = JObject.Parse(text2);
-                  string text3 = (string) val2["id"] ?? "";
-                  if (!string.IsNullOrEmpty(text3) && text3.Length > 5)
+                  JObject val = JObject.Parse(text2);
+                  if (val["status"] != null && (int)val["status"] == 200)
                   {
-                    Form1.needData[nowLinkI].ReservationId = text3;
-                    Form1.needData[nowLinkI].FacilityId = (string) val2["facilityId"] == "00000000-0000-0000-0000-000000000000" ? "" : (string) val2["facilityId"];
-                    if (string.IsNullOrEmpty(Form1.needData[nowLinkI].FacilityId))
-                      File.WriteAllText("ERORR_FACILITYGET.txt", val2.ToString());
-                    JToken source1 = val2["vehicleData"];
-                    JToken val3 = source1 != null ? source1.FirstOrDefault<JToken>() : (JToken) null;
-                    if (val3 != null)
-                    {
-                      Form1.needData[nowLinkI].VehicleId = (string) val3[(object) "vehicleId"];
-                      Form1.needData[nowLinkI].VehicleType = (string) val3[(object) "vehicleType"];
-                      Form1.needData[nowLinkI].SubTypeId = (string) val3[(object) "subTypeId"];
-                      Form1.needData[nowLinkI].TransportType = Convert.ToInt32((string) val3[(object) "subTypeId"]);
-                      Form1.needData[nowLinkI].RegNumber = (string) val3[(object) "regNumber"];
-                      Form1.needData[nowLinkI].VehicleTypeId = (string) val3[(object) "vehicleTypeId"];
-                      Form1.needData[nowLinkI].SubType = (string) val3[(object) "subType"];
-                      Form1.needData[nowLinkI].Model = (string) val3[(object) "model"];
-                      Form1.needData[nowLinkI].Brand = (string) val3[(object) "brand"];
-                      Form1.needData[nowLinkI].IsRF = (string) val3[(object) "isRF"];
-                      Form1.needData[nowLinkI].Status = (string) val3[(object) "status"];
-                      JToken source2 = val3[(object) "scanDoc"];
-                      JToken val4 = source2 != null ? source2.FirstOrDefault<JToken>() : (JToken) null;
-                      if (val4 != null)
-                      {
-                        Form1.needData[nowLinkI].ScanDocName = (string) val4[(object) "name"];
-                        Form1.needData[nowLinkI].ScanDocPath = (string) val4[(object) "path"];
-                        Form1.needData[nowLinkI].ScanDocSize = (string) val4[(object) "size"];
-                        Form1.needData[nowLinkI].ScanDocCreatedAt = (string) val4[(object) "createdAt"];
-                      }
-                      val4 = (JToken) null;
-                    }
-                    Form1.needData[nowLinkI].LoadCapacity = (string) val2["loadCapacity"];
-                    JToken val5 = val2["driverData"];
-                    if (val5 != null)
-                    {
-                      try
-                      {
-                        Form1.needData[nowLinkI].FirstName = (string) val5[(object) "firstName"];
-                        Form1.needData[nowLinkI].LastName = (string) val5[(object) "lastName"];
-                        Form1.needData[nowLinkI].License = (string) val5[(object) "license"];
-                        Form1.needData[nowLinkI].licenseDateEnd = (string) val5[(object) "licenseDateEnd"];
-                        Form1.needData[nowLinkI].MiddleName = (string) val5[(object) "middleName"];
-                      }
-                      catch
-                      {
-                      }
-                    }
-                    Form1.needData[nowLinkI].Phone = (string) val2["phone"];
-                    Form1.needData[nowLinkI].Email = (string) val2["email"];
-                    Form1.needData[nowLinkI].TypeOfTransportation = (string) val2["typeOfTransportation"];
-                    Form1.needData[nowLinkI].CountryId = (string) val2["countryId"];
-                    Form1.needData[nowLinkI].IsTso = false;
-                    Form1.needData[nowLinkI].EncryptedTso = (string) null;
-                    Form1.needData[nowLinkI].ModeType = 1;
-                    Form1.needData[nowLinkI].ArrivalDatePlan = (string) val2["arrivalDatePlan"];
-                    Form1.needData[nowLinkI].isCreateReservation = Form1.isCreateReservation;
-                    try
-                    {
-                      if (nowLinkI == 0)
-                        Form1.tekform = "";
-                      Form1.tekform = $"{Form1.tekform}{Form1.needData[nowLinkI].RegNumber}\n";
-                    }
-                    catch
-                    {
-                      Form1.tekform = "Ошибка.";
-                    }
-                    if (nowLinkI + 1 >= Form1.needData.Length && nowLinkI + 1 >= carsCountInFile)
-                    {
-                      Form1.GetSlotThreadstop = true;
-                      while (Form1.GetSlotsThread)
-                        Thread.Sleep(10);
-                      Form1.GetSlotThreadstop = false;
-                      _ = Task.Run(() => Form1.SetScript());
-                    }
-                    try 
-                    {
-                      Form1.FastLogger.Log($"Переход на страницу заявки: {currentUrl}");
-                      // Используем асинхронный метод без блокировки потока
-                      await Form1.StaticTab.EvaluateAsync($"location.href='{currentUrl}';");
-                      await Task.Delay(3000); // Ждем загрузки
-                    } 
-                    catch (Exception ex) 
-                    { 
-                      Form1.FastLogger.Log("Ошибка перехода: " + ex.Message);
-                    }
-
-                    Form1.status_work = "check";
-                    Form1.status_work = "check";
-                    val3 = (JToken) null;
-                    val5 = (JToken) null;
+                    text2 = val["text"]?.ToString() ?? "";
                   }
                   else
-                    Form1.tekform = "Ошибка!";
-                  val2 = (JObject) null;
-                  text3 = (string) null;
+                  {
+                    Program.RuntimeLog("WARN", "Registration", "CarsList", $"Ошибка запроса данных заявки: {text2}");
+                    break;
+                  }
                 }
                 catch
                 {
                 }
               }
+
+              if (!string.IsNullOrEmpty(text2))
+              {
+                if (Form1.check_time && !text2.Contains("data:image/gif;base64") && text2.Length > 70 &&
+                    text2.Contains("driverData") && text2.Contains("vehicleData") && text2.Contains("id") &&
+                    !text2.Contains("\"error\"") && !text2.Contains("<html>"))
+                {
+                  try
+                  {
+                    JObject val2 = JObject.Parse(text2);
+                    string text3 = (string)val2["id"] ?? "";
+                    if (!string.IsNullOrEmpty(text3))
+                    {
+                      Form1.needData[nowLinkI].ReservationId = text3;
+                      Form1.needData[nowLinkI].FacilityId =
+                        (string)val2["facilityId"] == "00000000-0000-0000-0000-000000000000"
+                          ? ""
+                          : (string)val2["facilityId"];
+
+                      if (string.IsNullOrEmpty(Form1.needData[nowLinkI].FacilityId))
+                        File.WriteAllText("ERORR_FACILITYGET.txt", val2.ToString());
+
+                      JToken source1 = val2["vehicleData"];
+                      JToken val3 = source1 != null ? source1.FirstOrDefault<JToken>() : null;
+
+                      if (val3 != null)
+                      {
+                        Form1.needData[nowLinkI].VehicleId = (string)val3["vehicleId"];
+                        Form1.needData[nowLinkI].VehicleType = (string)val3["vehicleType"];
+                        Form1.needData[nowLinkI].SubTypeId = (string)val3["subTypeId"];
+                        Form1.needData[nowLinkI].TransportType = Convert.ToInt32((string)val3["subTypeId"]);
+                        Form1.needData[nowLinkI].RegNumber = (string)val3["regNumber"];
+                        Form1.needData[nowLinkI].VehicleTypeId = (string)val3["vehicleTypeId"];
+                        Form1.needData[nowLinkI].SubType = (string)val3["subType"];
+                        Form1.needData[nowLinkI].Model = (string)val3["model"];
+                        Form1.needData[nowLinkI].Brand = (string)val3["brand"];
+                        Form1.needData[nowLinkI].IsRF = (string)val3["isRF"];
+                        Form1.needData[nowLinkI].Status = (string)val3["status"];
+
+                        JToken source2 = val3["scanDoc"];
+                        JToken val4 = source2 != null ? source2.FirstOrDefault<JToken>() : null;
+
+                        if (val4 != null)
+                        {
+                          Form1.needData[nowLinkI].ScanDocName = (string)val4["name"];
+                          Form1.needData[nowLinkI].ScanDocPath = (string)val4["path"];
+                          Form1.needData[nowLinkI].ScanDocSize = (string)val4["size"];
+                          Form1.needData[nowLinkI].ScanDocCreatedAt = (string)val4["createdAt"];
+                        }
+                      }
+
+                      Form1.needData[nowLinkI].LoadCapacity = (string)val2["loadCapacity"];
+                      JToken val5 = val2["driverData"];
+                      if (val5 != null)
+                      {
+                        try
+                        {
+                          Form1.needData[nowLinkI].FirstName = (string)val5["firstName"];
+                          Form1.needData[nowLinkI].LastName = (string)val5["lastName"];
+                          Form1.needData[nowLinkI].License = (string)val5["license"];
+                          Form1.needData[nowLinkI].licenseDateEnd = (string)val5["licenseDateEnd"];
+                          Form1.needData[nowLinkI].MiddleName = (string)val5["middleName"];
+                        }
+                        catch
+                        {
+                        }
+                      }
+
+                      Form1.needData[nowLinkI].Phone = (string)val2["phone"];
+                      Form1.needData[nowLinkI].Email = (string)val2["email"];
+                      Form1.needData[nowLinkI].TypeOfTransportation = (string)val2["typeOfTransportation"];
+                      Form1.needData[nowLinkI].CountryId = (string)val2["countryId"];
+                      Form1.needData[nowLinkI].IsTso = false;
+                      Form1.needData[nowLinkI].EncryptedTso = null;
+                      Form1.needData[nowLinkI].ModeType = 1;
+                      Form1.needData[nowLinkI].ArrivalDatePlan = (string)val2["arrivalDatePlan"];
+                      Form1.needData[nowLinkI].isCreateReservation = Form1.isCreateReservation;
+
+                      try
+                      {
+                        if (nowLinkI == 0) Form1.tekform = "";
+                        Form1.tekform = $"{Form1.tekform}{Form1.needData[nowLinkI].RegNumber}\n";
+                      }
+                      catch
+                      {
+                        Form1.tekform = "Ошибка.";
+                      }
+
+                      if (nowLinkI + 1 >= Form1.needData.Length && nowLinkI + 1 >= carsCountInFile)
+                      {
+                        Form1.GetSlotThreadstop = true;
+                        while (Form1.GetSlotsThread) Thread.Sleep(10);
+                        Form1.GetSlotThreadstop = false;
+                        _ = Task.Run(() => Form1.SetScript());
+                      }
+
+                      try
+                      {
+                        string currentTabUrl = Form1.StaticTab?.Target?.Url ?? "";
+                        // Переходим, только если мы еще НЕ на этой странице
+                        if (!currentTabUrl.Contains(text)) // text - это GUID заявки
+                        {
+                          Form1.FastLogger.Log($"Переход на страницу заявки: {currentUrl}");
+                          await Form1.StaticTab.EvaluateAsync($"location.href='{currentUrl}';");
+                          await Task.Delay(3000); // Ждем загрузки
+                        }
+                        else
+                        {
+                          Form1.FastLogger.Log("Бот уже находится на странице заявки, переход не требуется.");
+                          await Task.Delay(250); // Небольшая пауза для стабильности
+                        }
+                      }
+                      catch (Exception ex)
+                      {
+                        Form1.FastLogger.Log("Ошибка перехода: " + ex.Message);
+                      }
+
+                      Form1.status_work = "check";
+                    }
+                    else
+                      Form1.tekform = "Ошибка!";
+                  }
+                  catch (Exception ex)
+                  {
+                    Program.RuntimeLog("ERROR", "Registration", "CarsList", "Ошибка парсинга заявки.", ex);
+                  }
+                }
+                else
+                {
+                  // СОХРАНЯЕМ ОТВЕТ ДЛЯ ОТЛАДКИ
+                  try
+                  {
+                    File.WriteAllText(Path.Combine(Form1.exeDirectory, "reservation_response_debug.json"), text2);
+                  }
+                  catch
+                  {
+                  }
+
+                  Program.RuntimeLog("WARN", "Registration", "CarsList",
+                    "Ответ от API заявки не соответствует ожиданиям. Сохранен в reservation_response_debug.json");
+                  Form1.tekform = "ОШИБКА.";
+                }
+              }
               else
-                Form1.tekform = "ОШИБКА.";
-              obj = (object) null;
-              currentUrl = (string) null;
-              staticTab2 = (Tab) null;
-              obj2 = (object) null;
-              staticTab3 = (Tab) null;
-              obj3 = (object) null;
-              text = (string) null;
-              array = (string[]) null;
-              value = (string) null;
-              text2 = (string) null;
+                break;
             }
             else
+            {
+              Program.RuntimeLog("WARN", "Registration", "CarsList", $"Не удалось извлечь ID из ссылки: {currentUrl}");
               break;
+            }
           }
-          else
-            break;
+          catch (Exception ex)
+          {
+            Program.RuntimeLog("ERROR", "Registration", "CarsList", "Ошибка при обработке заявки.", ex);
+          }
+
+          Form1.MemoryManagement.FlushMemory();
+          await Task.Delay(new Random().Next(1000, 1400));
         }
-        catch
-        {
-        }
-        Form1.MemoryManagement.FlushMemory();
-        await Task.Delay(new Random().Next(1000, 1400));
       }
-      rawCarsLines = (string[]) null;
-      carsLinks = (string[]) null;
     }
-    catch
+    catch (Exception ex)
     {
+      Program.RuntimeLog("ERROR", "Registration", "CarsList", "Глобальная ошибка _intercept_NetworkResponse_NEW", ex);
       Form1.MemoryManagement.FlushMemory();
     }
   }
+
 
   public static string ValidateCaptchaV1(
     string captchaToken,
@@ -4006,10 +4218,10 @@ label_71:
     string wantSlots = Form1.GetWantSlots(timeslot, (byte) 3);
     string str1 = "";
 
-    while (Form1.Work)
+        while (Form1.Work)
     {
       Form1.FastLogger.Log("Запрос капчи с сервера...");
-      Thread.Sleep(500); // Защита от 429
+      Thread.Sleep(150); // Небольшая пауза
       
       str1 = Form1.SimulateCaptcha(Form1.needData[Form1.now_car_index].FacilityId, wantSlots, Form1.needData[Form1.now_car_index].ReservationId, Form1.needData[Form1.now_car_index].EncryptedTso);
       
@@ -4018,25 +4230,19 @@ label_71:
       if (str1 == "429") { Thread.Sleep(3000); continue; }
       if (str1 == "error" || str1 == "Timeout" || string.IsNullOrEmpty(str1)) return "error";
 
-      if (str1.Contains("tiles")) return "error";
+      if (str1.TrimStart().StartsWith("<") || str1.Contains("<html"))
+          return "forbidden";
 
       string currentJson = str1;
       string finalSuccessToken = "";
       bool stepFailed = false;
       
-      // СПИСОК ДЛЯ ЗАПОМИНАНИЯ КЛИКОВ (чтобы не кликать дважды в одно место)
-      List<(int X, int Y)> clickedCoords = new List<(int X, int Y)>();
-
       for (int step = 1; step <= 5; step++)
       {
           Form1.FastLogger.Log($"[Шаг {step}/5] Парсинг картинок...");
           
           Bitmap[] images = Form1.GetCapthaImages(currentJson);
-          if (images == null || images.Length < 2)
-          {
-              stepFailed = true;
-              break;
-          }
+          if (images == null || images.Length < 2) { stepFailed = true; break; }
 
           string token = "";
           try { token = JObject.Parse(currentJson)["token"]?.ToString() ?? ""; } 
@@ -4045,7 +4251,6 @@ label_71:
           Bitmap bgImage = images[0];
           Bitmap iconImage = images[1];
 
-          // Создаем фейковую полоску из 5 одинаковых иконок
           Bitmap fakeStrip = new Bitmap(iconImage.Width * 5 + 4, iconImage.Height);
           using (Graphics g = Graphics.FromImage(fakeStrip))
           {
@@ -4054,58 +4259,39 @@ label_71:
           }
 
           IconSearchResult result = IconLocatorEngine.LocateIcons(bgImage, fakeStrip);
-          
           bgImage.Dispose(); iconImage.Dispose(); fakeStrip.Dispose();
 
           if (result == null || result.IconPositions.Count == 0 || !result.IconFound[0])
           {
               Form1.FastLogger.Log("[FAIL] Нейросеть не нашла иконку на фоне.");
-              stepFailed = true;
-              break;
+              stepFailed = true; break;
           }
 
+          // БЕРЕМ КООРДИНАТЫ, КОТОРЫЕ ДАЛА НЕЙРОСЕТЬ (без сдвигов!)
           int x = (int)Math.Round(result.IconPositions[0].X);
           int y = (int)Math.Round(result.IconPositions[0].Y);
           
-          // ПРОВЕРКА НА ДУБЛИКАТ (чтобы на шаге 5 сервер не выдал ошибку)
-          bool isDuplicate = false;
-          foreach (var pt in clickedCoords)
-          {
-              if (Math.Abs(pt.X - x) < 20 && Math.Abs(pt.Y - y) < 20)
-              {
-                  isDuplicate = true;
-                  break;
-              }
-          }
-          
-          if (isDuplicate)
-          {
-              Form1.FastLogger.Log($"[Шаг {step}/5] Нейросеть указала на уже кликнутую иконку. Смещаем координаты...");
-              // Если кликнули туда же, просто сдвигаем координаты на 25 пикселей вправо/вниз
-              x += 25; 
-              y += 15;
-              if (x > 470) x = 10;
-              if (y > 260) y = 10;
-          }
-          
-          clickedCoords.Add((x, y));
           Form1.FastLogger.Log($"[Шаг {step}/5] Отправка: X={x}, Y={y}");
           
-          Thread.Sleep(150); // Пауза для человекоподобности
-
           List<(int X, int Y)> coords = new List<(int X, int Y)> { (x, y) };
           string validateResp = Form1.ValidateCaptchaV1(token, coords, Form1.needData[Form1.now_car_index].FacilityId, Form1.needData[Form1.now_car_index].ReservationId, wantSlots, Form1.needData[Form1.now_car_index].EncryptedTso);
-          
+          Thread.Sleep(250); 
+
           if (validateResp == null) { stepFailed = true; break; }
 
-          // ИСПРАВЛЕННЫЙ ПАРСИНГ ОТВЕТА СЕРВЕРА
+          // ОБРАБОТКА 429 (СЛИШКОМ МНОГО ЗАПРОСОВ)
+          if (validateResp.Contains("429"))
+          {
+              Form1.FastLogger.Log("Сервер вернул 429. Ждем 2 секунды...");
+              Thread.Sleep(2000);
+              stepFailed = true; break;
+          }
+
           if (validateResp.Contains("\"isValid\":true"))
           {
               if (validateResp.Contains("\"nextIconBase64\":\"") && !validateResp.Contains("\"nextIconBase64\":null"))
               {
-                  Form1.FastLogger.Log($"[Шаг {step}/5] Верный ответ! Сервер вернул следующую иконку.");
                   string nextIcon = Form1.ExtractWordBetweenRegex(validateResp, "\"nextIconBase64\":\"", "\"");
-                  
                   JObject jobj = JObject.Parse(currentJson);
                   JObject front = (JObject)jobj["front"];
                   front["currentIconBase64"] = nextIcon;
@@ -4113,7 +4299,6 @@ label_71:
               }
               else 
               {
-                  // Извлекаем токен через JObject, так как Regex с "}" не работает
                   try 
                   {
                       JObject respObj = JObject.Parse(validateResp);
@@ -4136,7 +4321,7 @@ label_71:
       if (stepFailed)
       {
           Form1.FastLogger.Log("Капча не пройдена, пробуем заново...");
-          Thread.Sleep(1500); // Даем серверу передохнуть
+          Thread.Sleep(800); // Даем серверу передохнуть
           continue; 
       }
 
@@ -4147,9 +4332,7 @@ label_71:
       }
       else
       {
-          // Если сервер ответил isValid, но токена нет, тоже идем заново
-          Form1.FastLogger.Log("Капча пройдена, но токен пустой. Пробуем заново...");
-          Thread.Sleep(1500);
+          Thread.Sleep(800);
       }
     }
     return "error";
@@ -4355,6 +4538,13 @@ label_71:
 
   internal static Bitmap[] GetCapthaImages(string content)
   {
+    // Проверка: если ответ пустой или не начинается с фигурной скобки (не JSON)
+    if (string.IsNullOrWhiteSpace(content) || !content.TrimStart().StartsWith("{"))
+    {
+      Program.RuntimeLog("WARN", "Captcha", "ParseImages", "Ответ сервера не является JSON (вернулся HTML).");
+      return null;
+    }
+
     try
     {
       JObject jobject = JObject.Parse(content);
@@ -4615,7 +4805,7 @@ label_71:
     }
     if (Form1._tokenManager.IsRunning)
       this.label2.Text = "Токен активен уже : " + (DateTime.Now - (Form1._tokenManager.LastUpdate == DateTime.MinValue ? DateTime.Now : Form1._tokenManager.LastUpdate)).ToString();
-    this.checkBox2.Checked = !Form1.needData[Form1.now_car_index].isCreateReservation;
+    
     this.label1.Text = Form1.slot_now;
   }
 
@@ -5071,7 +5261,7 @@ label_71:
   private void timer3_Tick(object sender, EventArgs e)
   {
     long millisecondsToTargetTime = Form1.CalculateMillisecondsToTargetTime();
-    if ((!Form1.enableKeepAliveLogic || millisecondsToTargetTime <= 2000L || millisecondsToTargetTime >= 958000L) && (Form1.enableKeepAliveLogic || millisecondsToTargetTime <= 2000L || millisecondsToTargetTime >= 170000L) || !this.checkBox3.Checked || Form1.Work || Form1.carListCompleted)
+    if ((!Form1.enableKeepAliveLogic || millisecondsToTargetTime <= 20000L || millisecondsToTargetTime >= 958000L) && (Form1.enableKeepAliveLogic || millisecondsToTargetTime <= 20000L || millisecondsToTargetTime >= 170000L) || !this.checkBox3.Checked || Form1.Work || Form1.carListCompleted)
       return;
     Thread.Sleep(new Random().Next(1, 6000));
     this.checkBox3.Checked = false;
@@ -6118,24 +6308,31 @@ label_71:
       linearGradientBrush.Dispose();
     }
 
-    public void Add_picker()
+       public void Add_picker()
     {
       if (this.pickerCount >= this.dateTimePicker.Length)
         return;
+
+      // 1. Левый пикер (Дата и время) с фиксированной шириной
       this.dateTimePicker[this.pickerCount] = (DateTimePicker) new Form1.DarkDateTimePicker();
       this.dateTimePicker[this.pickerCount].Location = new System.Drawing.Point(10, 50 + this.pickerCount * 30);
+      this.dateTimePicker[this.pickerCount].Width = 135; // ФИКСИРУЕМ ШИРИНУ
       this.dateTimePicker[this.pickerCount].Format = DateTimePickerFormat.Custom;
       this.background.Controls.Add((Control) this.dateTimePicker[this.pickerCount]);
       this.dateTimePicker[this.pickerCount].Font = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
       this.dateTimePicker[this.pickerCount].CalendarFont = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
+
+      // 2. Правый пикер (До какого часа)
       this.dateTimePicker_last[this.pickerCount] = (DateTimePicker) new Form1.DarkDateTimePicker();
-      this.dateTimePicker_last[this.pickerCount].Location = new System.Drawing.Point(this.dateTimePicker[this.pickerCount].Width + 5, 50 + this.pickerCount * 30);
+      this.dateTimePicker_last[this.pickerCount].Location = new System.Drawing.Point(10 + 135 + 5, 50 + this.pickerCount * 30);
+      this.dateTimePicker_last[this.pickerCount].Width = this.background.Width - 20 - 135 - 5; // ВЫСЧИТЫВАЕМ ОСТАТОК
       this.dateTimePicker_last[this.pickerCount].Format = DateTimePickerFormat.Custom;
       this.dateTimePicker_last[this.pickerCount].ShowUpDown = true;
       this.background.Controls.Add((Control) this.dateTimePicker_last[this.pickerCount]);
       this.dateTimePicker_last[this.pickerCount].Font = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
       this.dateTimePicker_last[this.pickerCount].CalendarFont = (Font) new Font(Form1.UiFontFamily(this.font), 10f, FontStyle.Bold);
-      DateTimePicker dateTimePicker1 = this.dateTimePicker_last[this.pickerCount];
+      
+      DateTimePicker dateTimePicker1 = this.dateTimePicker_last[this.pickerCount]; // <--- ВОЗВРАЩАЕМ ПЕРЕМЕННУЮ
       int year1 = DateTime.Now.Year;
       DateTime now1 = DateTime.Now;
       int month1 = now1.Month;
@@ -6143,6 +6340,7 @@ label_71:
       int day1 = now1.Day;
       DateTime dateTime1 = new DateTime(year1, month1, day1, 0, 0, 0);
       dateTimePicker1.MinDate = dateTime1;
+      
       DateTimePicker dateTimePicker2 = this.dateTimePicker_last[this.pickerCount];
       now1 = DateTime.Now;
       int year2 = now1.Year;
@@ -6153,9 +6351,10 @@ label_71:
       DateTime dateTime2 = new DateTime(year2, month2, day2, 0, 0, 0);
       dateTimePicker2.Value = dateTime2;
       this.dateTimePicker_last[this.pickerCount].CustomFormat = " до HH:00";
-      this.dateTimePicker_last[this.pickerCount].Width = this.background.Width - 20 - this.dateTimePicker[this.pickerCount].Width + 5;
+      
       this.dateTimePicker_last[this.pickerCount].SendToBack();
       this.dateTimePicker[this.pickerCount].ValueChanged += new EventHandler(this.Change_picker_value);
+      
       DateTimePicker dateTimePicker3 = this.dateTimePicker[this.pickerCount];
       int year3 = DateTime.Now.Year;
       DateTime dateTime3 = DateTime.Now;
@@ -6165,9 +6364,12 @@ label_71:
       DateTime dateTime4 = new DateTime(year3, month3, day3, 0, 0, 0);
       dateTimePicker3.MinDate = dateTime4;
       this.dateTimePicker[this.pickerCount].CustomFormat = "(dd:MM:yyyy|ВРЕМЯ HH:00";
+      
       dateTime3 = DateTime.Today;
       dateTime3 = dateTime3.AddDays(1.0);
       this.dateTimePicker[this.pickerCount].Value = dateTime3.AddHours((double) Random.Shared.Next(0, 23));
+      
+      // 3. Кнопка (стрелочка)
       this.succes[this.pickerCount] = new PictureBox();
       this.succes[this.pickerCount].Location = new System.Drawing.Point(this.dateTimePicker_last[this.pickerCount].Right - this.dateTimePicker_last[this.pickerCount].Height, 50 + this.pickerCount * 30);
       this.succes[this.pickerCount].Width = this.dateTimePicker_last[this.pickerCount].Height;
@@ -6179,6 +6381,7 @@ label_71:
       this.background.Controls.Add((Control) this.succes[this.pickerCount]);
       this.dateTimePicker_last[this.pickerCount].SendToBack();
       this.succes[this.pickerCount].BringToFront();
+      
       ++this.pickerCount;
     }
 
@@ -8893,119 +9096,69 @@ internal class IconLocatorEngine : IDisposable
     Directory.CreateDirectory(IconLocatorEngine._tempWorkDir);
   }
 
-  private static (float[] imgTensor, float[] iconsTensor, double scale, int padX, int padY) PreprocessWithPython(
-    Bitmap quesBitmap,
-    Bitmap iconsStripBitmap)
-  {
-    Stopwatch stopwatch = Stopwatch.StartNew();
-    IconLocatorEngine.EnsureWorkDir();
-    long elapsedMilliseconds1 = stopwatch.ElapsedMilliseconds;
-    int width1;
-    int height1;
-    byte[] rawRgba1 = IconLocatorEngine.BitmapToRawRgba(quesBitmap, out width1, out height1);
-    int width2;
-    int height2;
-    byte[] rawRgba2 = IconLocatorEngine.BitmapToRawRgba(iconsStripBitmap, out width2, out height2);
-    long elapsedMilliseconds2 = stopwatch.ElapsedMilliseconds;
-    string str1 = $"{Environment.CurrentManagedThreadId}_{stopwatch.ElapsedTicks}";
-    string str2 = Path.Combine(IconLocatorEngine._tempWorkDir, str1);
-    Directory.CreateDirectory(str2);
-    string str3 = Path.Combine(str2, "ques.raw");
-    string str4 = Path.Combine(str2, "icons.raw");
-    string str5 = Path.Combine(str2, "output");
-    try
+private static (float[] imgTensor, float[] iconsTensor, double scale, int padX, int padY) PreprocessWithPython(Bitmap quesBitmap, Bitmap iconsStripBitmap)
+{
+    float[] mean = { 0.485f, 0.456f, 0.406f };
+    float[] std = { 0.229f, 0.224f, 0.225f };
+
+    // --- 1. Основная картинка (384x384) ---
+    float[] imgTensor = new float[3 * 384 * 384];
+    int targetSize = 384;
+    double scale = Math.Min((double)targetSize / quesBitmap.Width, (double)targetSize / quesBitmap.Height);
+    int newW = (int)Math.Round(quesBitmap.Width * scale);
+    int newH = (int)Math.Round(quesBitmap.Height * scale);
+    int padX = (targetSize - newW) / 2;
+    int padY = (targetSize - newH) / 2;
+
+    using (var matQues = OpenCvSharp.Extensions.BitmapConverter.ToMat(quesBitmap))
     {
-      File.WriteAllBytes(str3, rawRgba1);
-      File.WriteAllBytes(str4, rawRgba2);
-      string str6 = $"\"{IconLocatorEngine._preprocessRunner}\" \"{str3}\" {width1} {height1} \"{str4}\" {width2} {height2} \"{str5}\"";
-      using (Process process = Process.Start(new ProcessStartInfo()
-      {
-        FileName = IconLocatorEngine._pythonExe,
-        Arguments = str6,
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false,
-        CreateNoWindow = true
-      }))
-      {
-        string str7 = process != null ? ((TextReader) process.StandardOutput).ReadToEnd() : throw new Exception("Failed to start Python process");
-        string end = ((TextReader) process.StandardError).ReadToEnd();
-        if (!process.WaitForExit(30000))
+        Cv2.CvtColor(matQues, matQues, ColorConversionCodes.BGR2RGB);
+        using (var resized = new Mat())
         {
-          try
-          {
-            process.Kill();
-          }
-          catch
-          {
-          }
-          throw new TimeoutException("Python preprocessing timeout (30s)");
+            Cv2.Resize(matQues, resized, new OpenCvSharp.Size(newW, newH));
+            for (int y = 0; y < newH; y++)
+            {
+                for (int x = 0; x < newW; x++)
+                {
+                    var pixel = resized.At<Vec3b>(y, x);
+                    int py = y + padY;
+                    int px = x + padX;
+                    imgTensor[0 * 384 * 384 + py * 384 + px] = (pixel.Item0 / 255.0f - mean[0]) / std[0];
+                    imgTensor[1 * 384 * 384 + py * 384 + px] = (pixel.Item1 / 255.0f - mean[1]) / std[1];
+                    imgTensor[2 * 384 * 384 + py * 384 + px] = (pixel.Item2 / 255.0f - mean[2]) / std[2];
+                }
+            }
         }
-        long elapsedMilliseconds3 = stopwatch.ElapsedMilliseconds;
-        if (process.ExitCode != 0)
-          throw new Exception($"Python preprocessing failed (exit code {process.ExitCode}):\nSTDOUT: {str7}\nSTDERR: {end}");
-        string str8 = Path.Combine(str5, "img_tensor.bin");
-        string str9 = Path.Combine(str5, "icons_tensor.bin");
-        string str10 = Path.Combine(str5, "meta.txt");
-        byte[] src1 = File.ReadAllBytes(str8);
-        byte[] src2 = File.ReadAllBytes(str9);
-        string[] strArray1 = File.ReadAllLines(str10);
-        long elapsedMilliseconds4 = stopwatch.ElapsedMilliseconds;
-        int length1 = strArray1.Length >= 5 ? int.Parse(strArray1[3]) : throw new Exception($"Invalid meta file: expected 5 lines, got {strArray1.Length}");
-        int length2 = int.Parse(strArray1[4]);
-        float[] dst1 = new float[length1];
-        float[] dst2 = new float[length2];
-        Buffer.BlockCopy((Array) src1, 0, (Array) dst1, 0, src1.Length);
-        Buffer.BlockCopy((Array) src2, 0, (Array) dst2, 0, src2.Length);
-        double num1 = double.Parse(strArray1[0], (IFormatProvider) CultureInfo.InvariantCulture);
-        int num2 = int.Parse(strArray1[1]);
-        int num3 = int.Parse(strArray1[2]);
-        long elapsedMilliseconds5 = stopwatch.ElapsedMilliseconds;
-        long elapsedMilliseconds6 = stopwatch.ElapsedMilliseconds;
-        if (elapsedMilliseconds6 > 200L)
-        {
-          string[] strArray2 = new string[13]
-          {
-            "Slow preprocessing detected; totalMs=",
-            elapsedMilliseconds6.ToString(),
-            "; rawMs=",
-            (elapsedMilliseconds2 - elapsedMilliseconds1).ToString(),
-            "; processMs=",
-            (elapsedMilliseconds3 - elapsedMilliseconds2).ToString(),
-            "; readMs=",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-          };
-          long num4 = elapsedMilliseconds4 - elapsedMilliseconds3;
-          strArray2[7] = num4.ToString();
-          strArray2[8] = "; copyMs=";
-          num4 = elapsedMilliseconds5 - elapsedMilliseconds4;
-          strArray2[9] = num4.ToString();
-          strArray2[10] = "; parseMs=";
-          num4 = elapsedMilliseconds6 - elapsedMilliseconds5;
-          strArray2[11] = num4.ToString();
-          strArray2[12] = ".";
-          Program.RuntimeLog("WARN", "Captcha.IconLocator", "Preprocess", string.Concat(strArray2));
-        }
-        return (dst1, dst2, num1, num2, num3);
-      }
     }
-    finally
+
+    // --- 2. Иконки (5 x 224 x 224) ---
+    float[] iconsTensor = new float[5 * 3 * 224 * 224];
+    using (var matIcons = OpenCvSharp.Extensions.BitmapConverter.ToMat(iconsStripBitmap))
     {
-      try
-      {
-        if (Directory.Exists(str2))
-          Directory.Delete(str2, true);
-      }
-      catch
-      {
-      }
+        Cv2.CvtColor(matIcons, matIcons, ColorConversionCodes.BGR2RGB);
+        int iconW = matIcons.Width / 5;
+        for (int i = 0; i < 5; i++)
+        {
+            using (var iconCrop = matIcons[new OpenCvSharp.Rect(i * iconW, 0, iconW, matIcons.Height)])
+            using (var iconResized = new Mat())
+            {
+                Cv2.Resize(iconCrop, iconResized, new OpenCvSharp.Size(224, 224));
+                for (int y = 0; y < 224; y++)
+                {
+                    for (int x = 0; x < 224; x++)
+                    {
+                        var pixel = iconResized.At<Vec3b>(y, x);
+                        iconsTensor[i * 3 * 224 * 224 + 0 * 224 * 224 + y * 224 + x] = (pixel.Item0 / 255.0f - mean[0]) / std[0];
+                        iconsTensor[i * 3 * 224 * 224 + 1 * 224 * 224 + y * 224 + x] = (pixel.Item1 / 255.0f - mean[1]) / std[1];
+                        iconsTensor[i * 3 * 224 * 224 + 2 * 224 * 224 + y * 224 + x] = (pixel.Item2 / 255.0f - mean[2]) / std[2];
+                    }
+                }
+            }
+        }
     }
-  }
+
+    return (imgTensor, iconsTensor, scale, padX, padY);
+}
 
   private static void WarmupInference(InferenceSession session, List<string> inputNames)
   {
