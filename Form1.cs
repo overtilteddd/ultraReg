@@ -2304,7 +2304,11 @@ label_71:
     if (!Form1.GetSlotsThread)
     {
       Form1.GetSlotsThread = true;
-      Program.RuntimeLog("DEBUG", "SetScript", $"Вход в цикл: Work={Form1.Work}, Stop={Form1.GetSlotThreadstop}, check_time={Form1.check_time}, status_work={Form1.status_work}");
+      Program.RuntimeLog(
+        "DEBUG",
+        "SetScript",
+        "Enter",
+        $"Вход в цикл: Work={Form1.Work}, Stop={Form1.GetSlotThreadstop}, check_time={Form1.check_time}, status_work={Form1.status_work}");
       while (Form1.Work && !Form1.GetSlotThreadstop && Form1.check_time)
       {
         int num = 0;
