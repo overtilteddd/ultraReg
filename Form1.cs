@@ -2407,7 +2407,10 @@ label_71:
 
           bool shouldMakeRequest = false;
           bool isCheckBefore40sec = false;
-          if (millisecondsRemaining > 180000L || millisecondsRemaining < -500L)
+          // В режиме «Без слот-чек-запроса» окно страйка обрабатывается ниже (else-if),
+          // поэтому верхняя ветка не должна перехватывать отрицательный остаток времени.
+          if ((millisecondsRemaining > 180000L || millisecondsRemaining < -500L) &&
+              !(Form1.sratNaSlot && millisecondsRemaining <= -1L && millisecondsRemaining >= -15000L))
           {
             if (!inKeepAliveRange)
             {
@@ -2426,8 +2429,9 @@ label_71:
           {
             strikeModeAttempted = true;
             shouldMakeRequest = true;
+            requestBlockedLogged = false;
             Program.RuntimeLog("INFO", "Strike", "Trigger",
-              $"Strike window entered; msRemaining={millisecondsRemaining}; randomStart={Form1.randomStart}.");
+              $"Strike window entered; msRemaining={millisecondsRemaining}; randomStart={Form1.randomStart}; noSlotCheck={Form1.sratNaSlot}.");
             missingDateRangeLogged = false;
             missingFacilityIdLogged = false;
             if (Form1.randomStart)
