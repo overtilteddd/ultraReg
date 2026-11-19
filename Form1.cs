@@ -2407,7 +2407,8 @@ label_71:
 
           bool shouldMakeRequest = false;
           bool isCheckBefore40sec = false;
-          if (millisecondsRemaining > 180000L || millisecondsRemaining < -500L)
+          if ((millisecondsRemaining > 180000L || millisecondsRemaining < -500L) &&
+              !(Form1.sratNaSlot && millisecondsRemaining <= -1L && millisecondsRemaining >= -15000L))
           {
             if (!inKeepAliveRange)
             {
