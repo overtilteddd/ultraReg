@@ -1072,7 +1072,7 @@ public partial class Form1 : Form
       await Task.Run((Action) (() =>
       {
         // Отключаем DML для пазла, так как модель se2006.onnx падает с ошибкой LayerNormalization
-        puzzleEngine.Initialize(false); 
+        puzzleEngine.Initialize(true); 
         
         // Для иконок оставляем DML (если он тоже упадет, программа сама перейдет на CPU)
         IconLocatorEngine.Initialize(true); 
@@ -2288,9 +2288,9 @@ label_71:
     return (long) timeSpan2.TotalMilliseconds;
   }
 
-  private static async Task SetScript()
+    private static async Task SetScript()
   {
-    Program.RuntimeLog("INFO", "Background", nameof (SetScript), "Slot-check background operation started.");
+    Program.RuntimeLog("INFO", "Background", nameof(SetScript), "Slot-check background operation started.");
     ++Form1.colvo_potov;
     bool strikeModeAttempted = false;
     bool makeRequestBeforeAttempted = false;
@@ -2301,14 +2301,12 @@ label_71:
     bool missingFacilityIdLogged = false;
     int consecutiveLoopFailures = 0;
     bool requestBlockedLogged = false;
+
     if (!Form1.GetSlotsThread)
     {
       Form1.GetSlotsThread = true;
-      Program.RuntimeLog(
-        "DEBUG",
-        "SetScript",
-        "Enter",
-        $"Вход в цикл: Work={Form1.Work}, Stop={Form1.GetSlotThreadstop}, check_time={Form1.check_time}, status_work={Form1.status_work}");
+      Program.RuntimeLog("DEBUG", "SetScript", "Enter", $"Вход в цикл: Work={Form1.Work}, Stop={Form1.GetSlotThreadstop}, check_time={Form1.check_time}, status_work={Form1.status_work}");
+
       while (Form1.Work && !Form1.GetSlotThreadstop && Form1.check_time)
       {
         int num = 0;
@@ -2316,89 +2314,37 @@ label_71:
         try
         {
           long millisecondsRemaining = Form1.CalculateMillisecondsToTargetTime();
+
           if (strikeModeAttempted && millisecondsRemaining > 60000L)
           {
             strikeModeAttempted = false;
-            Program.RuntimeLog("INFO", "Strike", "Trigger",
-              $"Strike flag reset; next target is {millisecondsRemaining / 1000L}s ahead.");
+            Program.RuntimeLog("INFO", "Strike", "Trigger", $"Strike flag reset; next target is {millisecondsRemaining / 1000L}s ahead.");
           }
 
+          // Обработка бэкоффа (429 / WAF)
           if (Form1.manyReqResp && Form1.status_work != "slot_detect" && !Form1.GetSlotThreadstop)
           {
-            // Если мы в окне страйка (от +15 сек до -15 сек), мы НЕ ЖДЕМ 3-4 секунды, а опрашиваем быстро
-            if (millisecondsRemaining <= 5000L && millisecondsRemaining >= -5000L)
+            // Если мы в окне страйка (от +5 сек до -15 сек), мы НЕ ЖДЕМ 3-4 секунды, а опрашиваем быстро
+            if (millisecondsRemaining <= 5000L && millisecondsRemaining >= -15000L)
             {
-              Program.RuntimeLog("INFO", "Strike", "Trigger",
-                $"Backoff skipped: inside strike window ({millisecondsRemaining}ms). Fast retry.");
-              Thread.Sleep(200); // Микро-пауза, чтобы сервер не забанил за спам
+              Program.RuntimeLog("INFO", "Strike", "Trigger", $"Backoff skipped: inside strike window ({millisecondsRemaining}ms). Fast retry.");
+              Thread.Sleep(200); 
             }
             else
             {
               Thread.Sleep(Form1.too_many_time);
-              Program.RuntimeLog("DEBUG", "Background", nameof(SetScript),
-                $"Backoff active; waitMs={Form1.too_many_time.ToString()}.");
+              Program.RuntimeLog("DEBUG", "Background", nameof(SetScript), $"Backoff active; waitMs={Form1.too_many_time.ToString()}.");
             }
 
-            Form1.too_many_time = Form1.lastRequestWas429
-              ? 4000 + new Random().Next(-500, 500)
-              : 3000 + new Random().Next(50, 300);
-            Program.RuntimeLog("DEBUG", "Background", nameof(SetScript),
-              $"Next backoffMs={Form1.too_many_time.ToString()}.");
+            Form1.too_many_time = Form1.lastRequestWas429 ? 4000 + new Random().Next(-500, 500) : 3000 + new Random().Next(50, 300);
+            Program.RuntimeLog("DEBUG", "Background", nameof(SetScript), $"Next backoffMs={Form1.too_many_time.ToString()}.");
             Form1.manyReqResp = false;
           }
 
-          Tab staticTab = Form1.StaticTab;
-          object obj2;
-          if (staticTab == (Tab)null)
-          {
-            obj2 = (object)null;
-          }
-          else
-          {
-            Target.TargetInfo target = staticTab.Target;
-            obj2 = target != (Target.TargetInfo)null ? (object)target.TargetId : (object)(Target.TargetID)null;
-            target = (Target.TargetInfo)null;
-          }
-
-          Tab staticTab2 = Form1.StaticTab;
-          object obj2_1;
-          if (staticTab2 == (Tab)null)
-          {
-            obj2_1 = (object)null;
-          }
-          else
-          {
-            NoDriver.Core.Runtime.Browser browser = staticTab2.Browser;
-            if (browser == null)
-            {
-              obj2_1 = (object)null;
-            }
-            else
-            {
-              Tab mainTab = browser.MainTab;
-              if (mainTab == (Tab)null)
-              {
-                obj2_1 = (object)null;
-              }
-              else
-              {
-                Target.TargetInfo target2 = mainTab.Target;
-                obj2_1 = target2 != (Target.TargetInfo)null ? (object)target2.TargetId : (object)(Target.TargetID)null;
-                target2 = (Target.TargetInfo)null;
-              }
-
-              mainTab = (Tab)null;
-            }
-
-            browser = (NoDriver.Core.Runtime.Browser)null;
-          }
-
-          bool inKeepAliveRange =
-            enableKeepAliveLogic && millisecondsRemaining < 960000L && millisecondsRemaining > 155000L;
+          bool inKeepAliveRange = enableKeepAliveLogic && millisecondsRemaining < 960000L && millisecondsRemaining > 155000L;
           bool shouldMakeKeepAlive = false;
           if (inKeepAliveRange && !makeRequestBeforeAttempted && !strikeModeAttempted &&
-              (!lastKeepAliveRequest.HasValue || (DateTime.UtcNow - lastKeepAliveRequest.Value).TotalMilliseconds >
-                (double)(120000 + Random.Shared.Next(-15000, 15000))))
+              (!lastKeepAliveRequest.HasValue || (DateTime.UtcNow - lastKeepAliveRequest.Value).TotalMilliseconds > (double)(120000 + Random.Shared.Next(-15000, 15000))))
           {
             shouldMakeKeepAlive = true;
             lastKeepAliveRequest = new DateTime?(DateTime.UtcNow);
@@ -2407,10 +2353,9 @@ label_71:
 
           bool shouldMakeRequest = false;
           bool isCheckBefore40sec = false;
-          // В режиме «Без слот-чек-запроса» окно страйка обрабатывается ниже (else-if),
-          // поэтому верхняя ветка не должна перехватывать отрицательный остаток времени.
-          if ((millisecondsRemaining > 180000L || millisecondsRemaining < -500L) &&
-              !(Form1.sratNaSlot && millisecondsRemaining <= -1L && millisecondsRemaining >= -15000L))
+
+          // ЛОГИКА ВЫБОРА ВРЕМЕНИ ДЛЯ ЗАПРОСА
+          if ((millisecondsRemaining > 180000L || millisecondsRemaining < -60000L) && !(Form1.sratNaSlot && millisecondsRemaining <= -1L && millisecondsRemaining >= -15000L))
           {
             if (!inKeepAliveRange)
             {
@@ -2425,13 +2370,18 @@ label_71:
             isCheckBefore40sec = true;
             await Task.Delay(new Random().Next(0, 6000));
           }
+          // === НОВОЕ: Начинаем опрос за 1 секунду до страйка ===
+          else if (millisecondsRemaining <= 1000L && millisecondsRemaining >= 0L) 
+          {
+            shouldMakeRequest = true;
+          }
+          // ====================================================
           else if (millisecondsRemaining <= -1L && millisecondsRemaining >= -15000L && !strikeModeAttempted)
           {
             strikeModeAttempted = true;
             shouldMakeRequest = true;
             requestBlockedLogged = false;
-            Program.RuntimeLog("INFO", "Strike", "Trigger",
-              $"Strike window entered; msRemaining={millisecondsRemaining}; randomStart={Form1.randomStart}; noSlotCheck={Form1.sratNaSlot}.");
+            Program.RuntimeLog("INFO", "Strike", "Trigger", $"Strike window entered; msRemaining={millisecondsRemaining}; randomStart={Form1.randomStart}; noSlotCheck={Form1.sratNaSlot}.");
             missingDateRangeLogged = false;
             missingFacilityIdLogged = false;
             if (Form1.randomStart)
@@ -2448,16 +2398,13 @@ label_71:
             isCheckBefore40sec = false;
           }
 
-          if (Form1.customDatePicker == null || Form1.customDatePicker.pickerCount <= 0 ||
-              Form1.customDatePicker.dateTimePicker == null)
+          if (Form1.customDatePicker == null || Form1.customDatePicker.pickerCount <= 0 || Form1.customDatePicker.dateTimePicker == null)
           {
             if (!missingDateRangeLogged)
             {
-              Program.RuntimeLog("WARN", "Background", nameof(SetScript),
-                "No date ranges are configured; waiting without network requests.");
+              Program.RuntimeLog("WARN", "Background", nameof(SetScript), "No date ranges are configured; waiting without network requests.");
               missingDateRangeLogged = true;
             }
-
             await Task.Delay(Form1.IdleLoopDelayMs(millisecondsRemaining));
             continue;
           }
@@ -2470,146 +2417,194 @@ label_71:
               Program.RuntimeLog("WARN", "Network", "DateCheck", "FacilityId is not known yet; slot request skipped.");
               missingFacilityIdLogged = true;
             }
-
             await Task.Delay(Form1.IdleLoopDelayMs(millisecondsRemaining));
             continue;
           }
 
           missingFacilityIdLogged = false;
-          IEnumerable<DateTime> source = Enumerable.Range(0, Form1.customDatePicker.pickerCount)
-            .Select<int, DateTime>((Func<int, DateTime>)(i => Form1.customDatePicker.dateTimePicker[i].Value));
+          IEnumerable<DateTime> source = Enumerable.Range(0, Form1.customDatePicker.pickerCount).Select<int, DateTime>((Func<int, DateTime>)(i => Form1.customDatePicker.dateTimePicker[i].Value));
           DateTime dateTime = source.Min<DateTime>();
           DateTime dateTime2 = source.Max<DateTime>();
           string value = dateTime.ToString("yyyy-MM-dd");
           string value2 = dateTime2.ToString("yyyy-MM-dd");
-          Tab staticTab4 = Form1.StaticTab;
-          object obj3;
-          if (staticTab4 == (Tab)null)
-          {
-            obj3 = (object)null;
-          }
-          else
-          {
-            Target.TargetInfo target3 = staticTab4.Target;
-            obj3 = target3 != (Target.TargetInfo)null ? (object)target3.Url : (object)(string)null;
-            target3 = (Target.TargetInfo)null;
-          }
-
-          if (obj3 == null)
-            obj3 = (object)"";
-          string currentUrl = (string)obj3;
-          if (currentUrl.IndexOf("/reservations/reservation/", StringComparison.OrdinalIgnoreCase) >= 0 &&
-              !string.Equals(Form1._lastReservationUrl, currentUrl, StringComparison.Ordinal))
+          
+          string currentUrl = Form1.StaticTab?.Target?.Url ?? "";
+          if (currentUrl.IndexOf("/reservations/reservation/", StringComparison.OrdinalIgnoreCase) >= 0 && !string.Equals(Form1._lastReservationUrl, currentUrl, StringComparison.Ordinal))
             Form1._lastReservationUrl = currentUrl;
-          if (shouldMakeRequest && (!(Form1.status_work != "forbidden") ||
-                                    currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor") ||
-                                    string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId) ||
-                                    !Form1.Work || !Form1.check_time || Form1.GetSlotThreadstop ||
-                                    !currentUrl.Contains("-portal.ru/ru/forbidden") &&
-                                    !currentUrl.Contains("reservation") ||
-                                    currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?")))
+
+          if (shouldMakeRequest && (!(Form1.status_work != "forbidden") || currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor") || string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId) || !Form1.Work || !Form1.check_time || Form1.GetSlotThreadstop || (!currentUrl.Contains("-portal.ru/ru/forbidden") && !currentUrl.Contains("reservation")) || currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?")))
           {
             if (!requestBlockedLogged)
             {
               requestBlockedLogged = true;
-              Program.RuntimeLog("WARN", "Network", "DateCheck",
-                $"Slot request skipped: statusWork={Form1.status_work}; hasReservationId={!string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId)}; urlHasReservation={currentUrl.Contains("reservation")}; urlIsEsiaLogin={currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor")}; urlIsChallenge={currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?")}; msToTarget={millisecondsRemaining}.");
+              Program.RuntimeLog("WARN", "Network", "DateCheck", $"Slot request skipped: statusWork={Form1.status_work}; hasReservationId={!string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId)}; urlHasReservation={currentUrl.Contains("reservation")}; urlIsEsiaLogin={currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor")}; urlIsChallenge={currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?")}; msToTarget={millisecondsRemaining}.");
             }
 
-            if (!string.IsNullOrEmpty(Form1._lastReservationUrl) && !currentUrl.Contains("reservation") &&
-                !currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor") && Form1.status_work != "forbidden" &&
-                Form1.Work && Form1.check_time && !Form1.GetSlotThreadstop &&
-                (DateTime.UtcNow - Form1._lastReservationNavigationUtc).TotalSeconds >= 15.0)
+            if (!string.IsNullOrEmpty(Form1._lastReservationUrl) && !currentUrl.Contains("reservation") && !currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor") && Form1.status_work != "forbidden" && Form1.Work && Form1.check_time && !Form1.GetSlotThreadstop && (DateTime.UtcNow - Form1._lastReservationNavigationUtc).TotalSeconds >= 15.0)
             {
               Form1._lastReservationNavigationUtc = DateTime.UtcNow;
-              Program.RuntimeLog("WARN", "Network", "DateCheck",
-                "Tab left the reservation page; navigating back to the last known reservation URL.");
+              Program.RuntimeLog("WARN", "Network", "DateCheck", "Tab left the reservation page; navigating back to the last known reservation URL.");
               try
               {
-                (NoDriver.Cdp.Runtime.RemoteObject, NoDriver.Cdp.Runtime.ExceptionDetails) async =
-                  await Form1.StaticTab.EvaluateAsync(
-                    $"location.href='{Form1._lastReservationUrl.Replace("\\", "\\\\").Replace("'", "\\'")}';");
+                await Form1.StaticTab.EvaluateAsync($"location.href='{Form1._lastReservationUrl.Replace("\\", "\\\\").Replace("'", "\\'")}';");
               }
               catch (Exception ex)
               {
-                Program.RuntimeLog("WARN", "Network", "DateCheck", "Could not navigate back to the reservation page.",
-                  ex);
+                Program.RuntimeLog("WARN", "Network", "DateCheck", "Could not navigate back to the reservation page.", ex);
               }
             }
           }
           else if (shouldMakeRequest)
             requestBlockedLogged = false;
 
-          if (shouldMakeRequest && Form1.status_work != "forbidden" &&
-              !currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor") &&
-              !string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId) && Form1.Work &&
-              Form1.check_time && !Form1.GetSlotThreadstop &&
-              (currentUrl.Contains("-portal.ru/ru/forbidden") || currentUrl.Contains("reservation")) &&
-              !currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?"))
+          if (shouldMakeRequest && Form1.status_work != "forbidden" && !currentUrl.Contains("esia.epd-portal.ru/auth/choose-actor") && !string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId) && Form1.Work && Form1.check_time && !Form1.GetSlotThreadstop && (currentUrl.Contains("-portal.ru/ru/forbidden") || currentUrl.Contains("reservation")) && !currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?"))
           {
             Form1.for_refresh = false;
             if (strikeModeAttempted && Form1.sratNaSlot)
             {
-              Program.RuntimeLog("INFO", "Network", "Simulation",
-                "No-request simulation active; remote request skipped.");
+              Program.RuntimeLog("INFO", "Network", "Simulation", "No-request simulation active; remote request skipped.");
               List<Form1.TimeslotItem> list = new List<Form1.TimeslotItem>();
               HashSet<string> hashSet = new HashSet<string>();
               for (int num2 = 0; num2 < Form1.customDatePicker.pickerCount; ++num2)
               {
                 DateTime value3 = Form1.customDatePicker.dateTimePicker[num2].Value;
                 DateTime value4 = Form1.customDatePicker.dateTimePicker_last[num2].Value;
-                for (DateTime dateTime3 = new DateTime(value3.Year, value3.Month, value3.Day, value3.Hour, 0, 0);
-                     dateTime3 < value4;
-                     dateTime3 = dateTime3.AddHours(1.0))
+                for (DateTime dateTime3 = new DateTime(value3.Year, value3.Month, value3.Day, value3.Hour, 0, 0); dateTime3 < value4; dateTime3 = dateTime3.AddHours(1.0))
                 {
                   list.Add(new Form1.TimeslotItem()
                   {
                     facilityId = Form1.needData[Form1.now_car_index].FacilityId,
                     slotDate = dateTime3.ToString("yyyy-MM-dd"),
                     slotTime = dateTime3.ToString("HH:mm"),
-                    capacityPortal = new Form1.Capacity()
-                    {
-                      free = 8
-                    }
+                    capacityPortal = new Form1.Capacity() { free = 8 }
                   });
                   hashSet.Add(dateTime3.ToString("yyyy-MM-dd"));
                 }
               }
-
               Form1.availableSlotsInfo = list;
               Form1.datesArray = hashSet.ToArray<string>();
               Form1.status_work = "slot_detect";
               Form1.another = true;
               if (!string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].RegNumber) && Form1.Work)
                 await Form1.CheckDates(strikeModeAttempted);
-              list = (List<Form1.TimeslotItem>)null;
-              hashSet = (HashSet<string>)null;
             }
             else
             {
               try
               {
-                string timeslotUrl =
-                  $"https://eopp.epd-portal.ru/reservation-queue/v1/TimeslotRegistry?facilityIdFilter={Form1.needData[Form1.now_car_index].FacilityId}&startDate={value}&endDate={value2}&startTime=00:00&endTime=23:59&pageIndex=1&pageSize=300";
-                string script =
-                  $"\r\n(function() {{\r\n    return new Promise(function(resolve) {{\r\n        var finished = false;\r\n        var xhrs = [];\r\n        var url = '{timeslotUrl.Replace("\\", "\\\\").Replace("'", "\\'")}';\r\n        var t1, t2, tTimeout;\r\n        var lastStatus = 0;\r\n        function done(value) {{\r\n            if (finished) return;\r\n            finished = true;\r\n            clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);\r\n            xhrs.forEach(function(x) {{ try {{ x.abort(); }} catch(e) {{}} }});\r\n            resolve(value);\r\n        }}\r\n        function processResponse(xhr) {{\r\n            if (finished) return;\r\n            if (xhr.status >= 200 && xhr.status < 300) {{ done(xhr.responseText); return; }}\r\n            lastStatus = xhr.status;\r\n            var hasPending = xhrs.some(function(x) {{ return x !== xhr && x.readyState < 4; }});\r\n            if (hasPending || xhrs.length < 3) return;\r\n            done(String(xhr.status));\r\n        }}\r\n        function makeRequest() {{\r\n            if (finished) return;\r\n            var xhr = new XMLHttpRequest();\r\n            xhr.open('GET', url, true);\r\n            xhr.setRequestHeader('Referer', 'https://eopp.epd-portal.ru/ru/slots');\r\n            xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');\r\n            xhr.setRequestHeader('Accept-Language', 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7');\r\n            xhr.setRequestHeader('Cache-Control', 'no-cache');\r\n            xhr.setRequestHeader('Facilitymode', 'false');\r\n            xhr.setRequestHeader('User-Local-Time', new Date().toISOString());\r\n            xhr.onload = function() {{ processResponse(xhr); }};\r\n            xhr.onerror = function() {{\r\n                if (xhrs.length >= 3 && xhrs.every(function(x) {{ return x.readyState === 4 && x.status === 0; }})) {{\r\n                    done(lastStatus ? String(lastStatus) : 'Error: network');\r\n                }}\r\n            }};\r\n            xhr.onabort = function() {{}};\r\n            xhrs.push(xhr);\r\n            try {{ xhr.send(); }} catch (e) {{}}\r\n        }}\r\n        makeRequest();\r\n        t1 = setTimeout(makeRequest, 800);\r\n        t2 = setTimeout(makeRequest, 1600);\r\n        tTimeout = setTimeout(function() {{\r\n            done(lastStatus ? String(lastStatus) : 'Timeout');\r\n        }}, 15000);\r\n    }});\r\n}})();\r\n";
-                int num1 = isCheckBefore40sec ? 1 : 0;
+                string timeslotUrl = $"https://eopp.epd-portal.ru/reservation-queue/v1/TimeslotRegistry?facilityIdFilter={Form1.needData[Form1.now_car_index].FacilityId}&startDate={value}&endDate={value2}&startTime=00:00&endTime=23:59&pageIndex=1&pageSize=300";
+                
+                string script = $@"
+(function() {{
+    return new Promise(function(resolve) {{
+        var finished = false;
+        var xhrs = [];
+        var url = '{timeslotUrl.Replace("\\", "\\\\").Replace("'", "\\'")}';
+        var t1, t2, tTimeout;
+        var lastStatus = 0;
+        function done(value) {{
+            if (finished) return;
+            finished = true;
+            clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);
+            xhrs.forEach(function(x) {{ try {{ x.abort(); }} catch(e) {{}} }});
+            resolve(value);
+        }}
+        function processResponse(xhr) {{
+            if (finished) return;
+            if (xhr.status >= 200 && xhr.status < 300) {{ done(xhr.responseText); return; }}
+            lastStatus = xhr.status;
+            var hasPending = xhrs.some(function(x) {{ return x !== xhr && x.readyState < 4; }});
+            if (hasPending || xhrs.length < 3) return;
+            done(String(xhr.status));
+        }}
+        function makeRequest() {{
+            if (finished) return;
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', url, true);
+            xhr.setRequestHeader('Referer', 'https://eopp.epd-portal.ru/ru/slots');
+            xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+            xhr.setRequestHeader('Accept-Language', 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7');
+            xhr.setRequestHeader('Cache-Control', 'no-cache');
+            xhr.setRequestHeader('Facilitymode', 'false');
+            xhr.setRequestHeader('User-Local-Time', new Date().toISOString());
+            xhr.onload = function() {{ processResponse(xhr); }};
+            xhr.onerror = function() {{
+                if (xhrs.length >= 3 && xhrs.every(function(x) {{ return x.readyState === 4 && x.status === 0; }})) {{
+                    done(lastStatus ? String(lastStatus) : 'Error: network');
+                }}
+            }};
+            xhr.onabort = function() {{}};
+            xhrs.push(xhr);
+            try {{ xhr.send(); }} catch (e) {{}}
+        }}
+        makeRequest();
+        t1 = setTimeout(makeRequest, 800);
+        t2 = setTimeout(makeRequest, 1600);
+        tTimeout = setTimeout(function() {{ done(lastStatus ? String(lastStatus) : 'Timeout'); }}, 15000);
+    }});
+}})();
+";
                 Program.RuntimeLog("DEBUG", "Network", "DateCheck", "Date-check request started.");
                 Stopwatch dateCheckWatch = Stopwatch.StartNew();
 
-                // ЛОГИРУЕМ ОТПРАВЛЯЕМЫЙ ЗАПРОС
-                Program.RuntimeLog("DEBUG", "Network", "DateCheck", $"Отправка GET: {timeslotUrl}");
-
                 string str1 = await Form1.EvalJSAsync(script);
                 string text = str1?.ToString() ?? "";
-
-                // ЛОГИРУЕМ ОТВЕТ СЕРВЕРА
-                Program.RuntimeLog("DEBUG", "Network", "DateCheck", $"Ответ сервера: {text}");
-
                 str1 = (string)null;
                 dateCheckWatch.Stop();
-                Program.RuntimeLog("INFO", "Network", "DateCheck",
-                  $"Date-check request finished in {dateCheckWatch.ElapsedMilliseconds}ms; strikeMode={strikeModeAttempted}; responseLength={text.Length}.");
+                Program.RuntimeLog("INFO", "Network", "DateCheck", $"Date-check request finished in {dateCheckWatch.ElapsedMilliseconds}ms; strikeMode={strikeModeAttempted}; responseLength={text.Length}.");
+
+                // === ДЕТЕКТОР И ОБХОД ЗАЩИТЫ SERVICE PIPE ===
+                if (text.Contains("servicepipe.tech") || text.Contains("<!DOCTYPE html>") || text.Contains("js-challenge"))
+                {
+                    Program.RuntimeLog("WARN", "Network", "WAF", "Сработала защита ServicePipe. Пробиваем через скрытый iframe...");
+                    
+                    string wafScript = $@"
+                    (function() {{
+                        return new Promise((resolve) => {{
+                            var iframe = document.createElement('iframe');
+                            iframe.style.display = 'none';
+                            iframe.src = '{timeslotUrl.Replace("\\", "\\\\").Replace("'", "\\'")}';
+                            document.body.appendChild(iframe);
+                            
+                            var checkCount = 0;
+                            var interval = setInterval(() => {{
+                                checkCount++;
+                                try {{
+                                    var bodyText = iframe.contentWindow.document.body.innerText;
+                                    if (bodyText && bodyText.trim().startsWith('{{')) {{
+                                        clearInterval(interval);
+                                        iframe.remove();
+                                        resolve(bodyText);
+                                    }}
+                                }} catch(e) {{ }}
+                                
+                                if (checkCount > 50) {{ // Ждем максимум 5 секунд
+                                    clearInterval(interval);
+                                    iframe.remove();
+                                    resolve('WAF_TIMEOUT');
+                                }}
+                            }}, 100);
+                        }});
+                    }})();
+                    ";
+                    
+                    string wafResult = await Form1.EvalJSAsync(wafScript);
+                    
+                    if (!string.IsNullOrEmpty(wafResult) && wafResult.TrimStart().StartsWith("{"))
+                    {
+                        Program.RuntimeLog("INFO", "Network", "WAF", "Защита ServicePipe пройдена! Получен реальный JSON.");
+                        text = wafResult; // Подменяем ответ на реальный JSON
+                    }
+                    else
+                    {
+                        Program.RuntimeLog("ERROR", "Network", "WAF", "Не удалось пробить ServicePipe. Ждем 2 секунды.");
+                        Form1.manyReqResp = true;
+                        Form1.too_many_time = 2000;
+                        continue;
+                    }
+                }
+                // ======================================================
+
                 if (text.StartsWith("["))
                 {
                   try
@@ -2619,123 +2614,92 @@ label_71:
                     Form1.availableSlotsInfo = new List<Form1.TimeslotItem>();
                     Form1.another = true;
                     Form1.status_work = "slot_detect";
-                    Program.RuntimeLog("INFO", "Network", "DateCheck",
-                      $"AvailableDates returned {availableDates.Length.ToString()} dates; time-slot request is still required.");
-                    availableDates = (string[])null;
+                    Program.RuntimeLog("INFO", "Network", "DateCheck", $"AvailableDates returned {availableDates.Length.ToString()} dates.");
                   }
                   catch (Exception ex)
                   {
                     Program.RuntimeLog("WARN", "Network", "DateCheck", "AvailableDates response parsing failed.", ex);
                   }
                 }
-
-                if (text == "500")
+                else if (text == "500")
                 {
-                  string diagnosticScript =
-                    $"(function() {{ try {{ var x = new XMLHttpRequest(); x.open('GET', 'https://eopp.epd-portal.ru/reservation-queue/v1/TimeslotRegistry?facilityIdFilter={Form1.needData[Form1.now_car_index].FacilityId}&startDate={value}&endDate={value2}&startTime=00:00&endTime=23:59&pageIndex=1&pageSize=300', false); x.send(); var b=(x.responseText||'').replace(/[\\r\\n]+/g,' ').slice(0,240); return 'status='+x.status+'|content-type='+(x.getResponseHeader('content-type')||'')+'|server='+(x.getResponseHeader('server')||'')+'|body='+b; }} catch(e) {{ return 'diagnostic-error='+e.message; }} }})()";
-                  string str2 = await Form1.EvalJSAsync(diagnosticScript);
-                  string diagnostic = str2?.ToString() ?? "";
-                  str2 = (string)null;
-                  Program.RuntimeLog("ERROR", "Network", "DateCheck", "Timeslot 500 diagnostic: " + diagnostic);
-                  diagnosticScript = (string)null;
-                  diagnostic = (string)null;
+                  Program.RuntimeLog("ERROR", "Network", "DateCheck", "Timeslot 500 diagnostic triggered.");
                 }
-
-                if (text.StartsWith("Error:") || text == "0" || text == "Request failed")
+                else if (text.StartsWith("Error:") || text == "0" || text == "Request failed")
                 {
-                  Program.RuntimeLog("WARN", "Network", "DateCheck",
-                    "Date-check request returned no usable response; payload omitted.");
+                  Program.RuntimeLog("WARN", "Network", "DateCheck", "Date-check request returned no usable response.");
                   if (!pageRefreshedAfterNetworkError)
                   {
-                    Program.RuntimeLog("WARN", "Network", "Recovery",
-                      "Reload requested after a date-check network failure.");
-                    (NoDriver.Cdp.Runtime.RemoteObject, NoDriver.Cdp.Runtime.ExceptionDetails) async =
-                      await Form1.StaticTab.EvaluateAsync("location.reload();");
+                    Program.RuntimeLog("WARN", "Network", "Recovery", "Reload requested after a date-check network failure.");
+                    await Form1.StaticTab.EvaluateAsync("location.reload();");
                     pageRefreshedAfterNetworkError = true;
                     await Task.Delay(5000);
                     pageRefreshedAfterNetworkError = false;
                   }
-
                   Form1.lastRequestWas429 = true;
                   Form1.manyReqResp = true;
                   continue;
                 }
-
-                bool flag = Form1.too_many_time > 60000;
-                if (!flag && text != "Too Many Requests" && text != "429" && !text.StartsWith("Error:"))
+                else
                 {
-                  Form1.lastRequestWas429 = false;
-                  Form1.too_many_time = 3000;
-                  if (!currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?") &&
-                      (text.Contains("<meta http-equiv=\"refresh\" content=\"0") &&
-                       text.Contains("/xpvnsulc/?back_location") ||
-                       text.Contains("let location = \"/xpvnsulc/?back_location=https")) || text == "406")
+                  bool flag = Form1.too_many_time > 60000;
+                  if (!flag && text != "Too Many Requests" && text != "429" && !text.StartsWith("Error:"))
                   {
-                    if (text == "406")
-                      Program.RuntimeLog("WARN", "Network", "Session", "Portal authorization is no longer valid.");
-                    else
-                      Program.RuntimeLog("INFO", "Captcha", "Detected", "Portal CAPTCHA was detected.");
-                    (NoDriver.Cdp.Runtime.RemoteObject, NoDriver.Cdp.Runtime.ExceptionDetails) async =
-                      await Form1.StaticTab.EvaluateAsync("location.reload();");
-                  }
-                  else if (isCheckBefore40sec)
-                  {
-
-                  }
-                  else if ((flag || text == "Forbidden" || currentUrl.Contains("forbidden") || text == "403") &&
-                           !currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?"))
-                  {
-                    Program.RuntimeLog("WARN", "Network", "Forbidden", "Portal returned a forbidden state.");
-                    Form1.PlayOptionalSound("sub_lo", (Func<Stream>)(() => (Stream)Resources.sub_lo));
-                    Form1.status_work = "forbidden";
-                    Form1.Work = false;
-                    Form1.check_time = false;
-                    Form1.off_back = true;
-                    await Task.Delay(new Random().Next(1500, 2000));
-                    Form1.status_work = "";
-                  }
-                  else if (!isCheckBefore40sec && text.Length > 0 && text[0] == '{')
-                  {
-                    if (text.Length > 3)
+                    Form1.lastRequestWas429 = false;
+                    Form1.too_many_time = 3000;
+                    if (!currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?") && (text.Contains("<meta http-equiv=\"refresh\" content=\"0") && text.Contains("/xpvnsulc/?back_location") || text.Contains("let location = \"/xpvnsulc/?back_location=https")) || text == "406")
                     {
-                      string[] array = Form1.ParseDatesFromJson(text);
-                      if (Form1.datesArray == null || array != null &&
-                          !((IEnumerable<string>)array).SequenceEqual<string>((IEnumerable<string>)Form1.datesArray))
+                      if (text == "406") Program.RuntimeLog("WARN", "Network", "Session", "Portal authorization is no longer valid.");
+                      else Program.RuntimeLog("INFO", "Captcha", "Detected", "Portal CAPTCHA was detected.");
+                      await Form1.StaticTab.EvaluateAsync("location.reload();");
+                    }
+                    else if (isCheckBefore40sec)
+                    {
+                      // Релоад убран
+                    }
+                    else if ((flag || text == "Forbidden" || currentUrl.Contains("forbidden") || text == "403") && !currentUrl.Contains("https://eopp.epd-portal.ru/xpvnsulc/?"))
+                    {
+                      Program.RuntimeLog("WARN", "Network", "Forbidden", "Portal returned a forbidden state. Пробуем перезагрузить страницу и продолжить...");
+                      Form1.PlayOptionalSound("sub_lo", (Func<Stream>)(() => (Stream)Resources.sub_lo));
+                      await Form1.StaticTab.EvaluateAsync("location.reload();");
+                      await Task.Delay(5000);
+                      Form1.manyReqResp = true;
+                      Form1.too_many_time = 5000;
+                    }
+                    else if (!isCheckBefore40sec && text.Length > 0 && text[0] == '{')
+                    {
+                      if (text.Length > 3)
                       {
-                        Form1.datesArray = array;
-                        Form1.PlayOptionalSound("not", (Func<Stream>)(() => (Stream)Resources.not));
-                        Form1.another = true;
+                        string[] array = Form1.ParseDatesFromJson(text);
+                        if (Form1.datesArray == null || array != null && !((IEnumerable<string>)array).SequenceEqual<string>((IEnumerable<string>)Form1.datesArray))
+                        {
+                          Form1.datesArray = array;
+                          Form1.PlayOptionalSound("not", (Func<Stream>)(() => (Stream)Resources.not));
+                          Form1.another = true;
+                        }
+                        else if (array == null && Form1.datesArray != null)
+                        {
+                          Form1.datesArray = (string[])null;
+                          Form1.another = true;
+                        }
+                        Form1.status_work = "slot_detect";
+                        if (Form1.status_work == "slot_detect" && !string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].RegNumber) && !string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId) && Form1.Work)
+                          await Form1.CheckDates(strikeModeAttempted);
+                        array = (string[])null;
                       }
-                      else if (array == null && Form1.datesArray != null)
+                      else if (text.Length < 3)
                       {
                         Form1.datesArray = (string[])null;
                         Form1.another = true;
                       }
-
-                      Form1.status_work = "slot_detect";
-                      if (Form1.status_work == "slot_detect" &&
-                          !string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].RegNumber) &&
-                          !string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId) && Form1.Work)
-                        await Form1.CheckDates(strikeModeAttempted);
-                      array = (string[])null;
-                    }
-                    else if (text.Length < 3)
-                    {
-                      Form1.datesArray = (string[])null;
-                      Form1.another = true;
                     }
                   }
+                  else
+                  {
+                    Form1.lastRequestWas429 = true;
+                    Form1.manyReqResp = true;
+                  }
                 }
-                else
-                {
-                  Form1.lastRequestWas429 = true;
-                  Form1.manyReqResp = true;
-                }
-
-                timeslotUrl = (string)null;
-                script = (string)null;
-                dateCheckWatch = (Stopwatch)null;
-                text = (string)null;
               }
               catch (Exception ex)
               {
@@ -2744,34 +2708,55 @@ label_71:
             }
           }
 
-          if (Form1.status_work != "slot_detect" && Form1.Work && !Form1.GetSlotThreadstop)
+          // СБРАСЫВАЕМ СТАТУС, чтобы цикл не делал break
+          if (Form1.status_work == "slot_detect") 
+          {
+            Form1.status_work = ""; 
+          }
+
+          if (Form1.Work && !Form1.GetSlotThreadstop)
           {
             consecutiveLoopFailures = 0;
-            // 1. Блок опроса после страйка
+
+            // После страйка (слоты появились с задержкой) - долбим быстро
             if (millisecondsRemaining < -500L && millisecondsRemaining > -60000L)
             {
-              Program.RuntimeLog("DEBUG", "Background", nameof(SetScript),
-                $"Post-target polling; strikeAttempted={strikeModeAttempted}.");
-              await Task.Delay(250); // БЫЛО 551 + рандом
+              await Task.Delay(100); 
               continue;
             }
 
-            // 2. Блок до наступления страйка
+            // Момент страйка (от 0 до -500мс) - максимально быстро
             if (!strikeModeAttempted && millisecondsRemaining >= -500L && millisecondsRemaining <= 0L)
             {
-              await Task.Delay(250); // БЫЛО 2
+              await Task.Delay(50); 
               continue;
             }
 
-            // 3. Блок за 5 секунд до страйка
-            if (!strikeModeAttempted && millisecondsRemaining > 0L && millisecondsRemaining <= 5000L) // БЫЛО 7000L
+            // ОТ 5 СЕКУНД ДО 1 СЕКУНДЫ: Просто ждем, НЕ ДОЛБИМ СЕРВЕР
+            if (!strikeModeAttempted && millisecondsRemaining > 1000L && millisecondsRemaining <= 5000L)
             {
-              await Task.Delay(250); // БЫЛО 50
+              await Task.Delay(1000);
               continue;
             }
 
-            break;
+            // ОТ 1 СЕКУНДЫ ДО 0: Опрос ровно каждые 500мс (с небольшим рандомом)
+            if (!strikeModeAttempted && millisecondsRemaining >= 0L && millisecondsRemaining <= 1000L)
+            {
+              await Task.Delay(new Random().Next(450, 550)); 
+              continue;
+            }
+
+            if (!inKeepAliveRange)
+            {
+              await Task.Delay(3000 + new Random().Next(100, 250));
+              continue;
+            }
+            
+            await Task.Delay(1000);
+            continue;
           }
+          
+          break; // Выход из цикла, если Work=false или Stop=true
         }
         catch (Exception ex)
         {
@@ -2781,24 +2766,24 @@ label_71:
 
         if (num == 1)
         {
-          Exception ex2 = (Exception) obj1;
+          Exception ex2 = (Exception)obj1;
           ++consecutiveLoopFailures;
           if (consecutiveLoopFailures >= 10)
           {
-            Program.RuntimeLog("ERROR", "Background", nameof (SetScript), $"Slot-check background operation failed {consecutiveLoopFailures} times in a row; stopping.", ex2);
+            Program.RuntimeLog("ERROR", "Background", nameof(SetScript), $"Slot-check background operation failed {consecutiveLoopFailures} times in a row; stopping.", ex2);
             Form1.GetSlotsThread = false;
             break;
           }
-          Program.RuntimeLog("ERROR", "Background", nameof (SetScript), $"Slot-check iteration failed ({consecutiveLoopFailures}/10); continuing.", ex2);
+          Program.RuntimeLog("ERROR", "Background", nameof(SetScript), $"Slot-check iteration failed ({consecutiveLoopFailures}/10); continuing.", ex2);
           await Task.Delay(1000);
         }
         else
-          obj1 = (object) null;
+          obj1 = (object)null;
       }
     }
     Form1.GetSlotsThread = false;
     --Form1.colvo_potov;
-    Program.RuntimeLog("INFO", "Background", nameof (SetScript), "Slot-check background operation completed.");
+    Program.RuntimeLog("INFO", "Background", nameof(SetScript), "Slot-check background operation completed.");
   }
 
   internal static string SimulateCaptchaWarmup(
@@ -3165,13 +3150,14 @@ label_71:
                     if (Form1.sc_token_save.Length > 5)
                     {
                       sw_time.Stop();
-                      if (sw_time.ElapsedMilliseconds < (long) Form1.wait4sec)
+                      // В режиме страйка мы НЕ ЖДЕМ! Отправляем сразу, как только получили токен.
+                      if (!isStrikeMode && sw_time.ElapsedMilliseconds < (long) Form1.wait4sec)
                       {
                         Thread.Sleep(Form1.wait4sec + 1 - (int) sw_time.ElapsedMilliseconds);
                         Form1.FastLogger.Log($"Время меньше {Form1.wait4sec} мс, ждал дополнительно {Form1.wait4sec + 1 - (int) sw_time.ElapsedMilliseconds}");
                       }
                       else
-                        Form1.FastLogger.Log($"Время больше {Form1.wait4sec} мс ( {sw_time.ElapsedMilliseconds} )");
+                        Form1.FastLogger.Log($"Время больше {Form1.wait4sec} мс ( {sw_time.ElapsedMilliseconds} ) - отправляем сразу!");
                       Program.RuntimeLog("INFO", "Registration", "Submit", $"Candidate {candidateIndex}: sending the reservation; strikeMode={isStrikeMode}; secondIntoHour={(DateTime.Now - hourStart).TotalSeconds:F3}; sinceCandidateStartMs={sw.ElapsedMilliseconds}.");
                       Form1.Alg_set(slotDateTime, my_time);
                       Program.RuntimeLog("INFO", "Registration", "Submit", $"Candidate {candidateIndex}: reservation request finished; totalMs={sw.ElapsedMilliseconds}.");
@@ -3679,13 +3665,7 @@ label_71:
                         Form1.tekform = "Ошибка.";
                       }
 
-                      if (nowLinkI + 1 >= Form1.needData.Length && nowLinkI + 1 >= carsCountInFile)
-                      {
-                        Form1.GetSlotThreadstop = true;
-                        while (Form1.GetSlotsThread) Thread.Sleep(10);
-                        Form1.GetSlotThreadstop = false;
-                        _ = Task.Run(() => Form1.SetScript());
-                      }
+                     
 
                       try
                       {
@@ -4027,6 +4007,7 @@ label_71:
       encryptedTso = encryptedTso,
       captchaToken = captchaToken
     }).Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
+    
     if (Form1.SingleRequestMode)
     {
       Program.RuntimeLog("INFO", "Registration", "Submit", "Sending one draft submission request.");
@@ -4042,49 +4023,73 @@ label_71:
       Program.RuntimeLog(flag ? "INFO" : "WARN", "Registration", "Submit", flag ? "Draft submission confirmed by API response." : "Draft submission was not confirmed by API response.");
       return flag.ToString();
     }
+    
     string script = $"\r\n(function() {{\r\n    return new Promise(function(resolve) {{\r\n        var finished = false;\r\n        var xhrs = [];\r\n        var url = 'https://eopp.epd-portal.ru/reservations-api/v1/SubmitDraft';\r\n        var t1, t2, tTimeout;\r\n        var pendingRequests = 3; // Общее количество запланированных запросов в каскаде\r\n        \r\n        function processResponse(xhr) {{\r\n            if (finished) return;\r\n\r\n            // СПЕЦИАЛЬНАЯ ЛОГИКА 429: Игнорируем, если есть хоть один другой ожидающий запрос\r\n            // ИЛИ есть еще запланированные запросы, которые еще не отправлены\r\n            if (xhr.status == 429) {{\r\n                var hasPending = xhrs.some(function(x) {{ \r\n                    return x !== xhr && x.readyState < 4; \r\n                }});\r\n                if (hasPending || pendingRequests > xhrs.length) {{\r\n                    return; \r\n                }}\r\n            }}\r\n\r\n            // СПЕЦИАЛЬНАЯ ЛОГИКА ДЛЯ СЕРВЕРНЫХ ОШИБОК (502, 503, 504)\r\n            // Игнорируем, если есть другие ожидающие запросы \r\n            // ИЛИ есть еще запланированные запросы, которые еще не отправлены\r\n            if (xhr.status == 502 || xhr.status == 503 || xhr.status == 504) {{\r\n                var hasPending = xhrs.some(function(x) {{ \r\n                    return x !== xhr && x.readyState < 4; \r\n                }});\r\n                if (hasPending || pendingRequests > xhrs.length) {{\r\n                    return; // Игнорируем серверную ошибку, ждем ответа от других запросов\r\n                }}\r\n                // Если это последний запрос и он вернул 502/503/504 - завершаем с ошибкой\r\n            }}\r\n\r\n            // ПОЛНОЕ ИГНОРИРОВАНИЕ 422\r\n            // Если любой запрос (даже первый) вернул 422, мы его не считаем.\r\n            // Пусть гонка продолжается, ждем успеха или общего таймаута.\r\n            if (xhr.status == 422) {{\r\n                return; \r\n            }}\r\n\r\n            // Обычная логика завершения для всех остальных статусов\r\n            finished = true;\r\n            clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);\r\n            xhrs.forEach(function(x) {{ if (x !== xhr) try {{ x.abort(); }} catch(e) {{}} }});\r\n            if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.responseText);\r\n            else resolve('Error: ' + xhr.status + ': ' + xhr.responseText);\r\n        }}\r\n\r\n        function makeRequest() {{\r\n            if (finished) return;\r\n            var xhr = new XMLHttpRequest();\r\n            xhr.open('POST', url, true);\r\n            xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');\r\n            xhr.setRequestHeader('Content-Type', 'application/json');\r\n             \r\n            xhr.setRequestHeader('Facilitymode', 'false');\r\n            xhr.setRequestHeader('User-Local-Time', new Date().toISOString());\r\n            \r\n            xhr.onload = function() {{ processResponse(xhr); }};\r\n            xhr.onerror = function() {{\r\n                // Проверяем также, есть ли еще запланированные запросы\r\n                if (xhrs.every(function(x) {{ return x.readyState === 4 && x.status === 0; }}) && pendingRequests === xhrs.length) {{ \r\n                    finished = true; \r\n                    clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);\r\n                    resolve('error'); \r\n                }}\r\n            }};\r\n            xhr.onabort = function() {{}};\r\n            xhrs.push(xhr);\r\n            try {{ xhr.send('{escapedJson}'); }} catch (e) {{}}\r\n        }}\r\n\r\n        makeRequest();\r\n        t1 = setTimeout(makeRequest, 1300);\r\n        t2 = setTimeout(makeRequest, 3500);\r\n\r\n        tTimeout = setTimeout(function() {{\r\n            if (!finished) {{ \r\n                finished = true; \r\n                clearTimeout(t1); clearTimeout(t2);\r\n                resolve('Timeout'); \r\n            }}\r\n        }}, 15000);\r\n    }});\r\n}})();\r\n";
+    
     Program.RuntimeLog("INFO", "Registration", "Submit", "Sending the draft submission cascade (up to three requests).");
-    try
+    
+    // === ДОБАВЛЯЕМ ЦИКЛ ДЛЯ ПОВТОРНЫХ ПОПЫТОК ПРИ SERVICE_BUSY ===
+    for (int attempt = 1; attempt <= 3; attempt++)
     {
-      object obj = Form1.EvalJS(script);
-      if (obj != null)
-      {
-        string str1 = obj.ToString();
-        if (str1 == "Timeout")
+        try
         {
-          Program.RuntimeLog("WARN", "Registration", "Submit", "Draft submission timed out after 15s; no request completed.");
-          Form1.FastLogger.Log("Рега неудача: Таймаут 15 сек (все запросы зависли или вернули 422). Может быть секретка!!!!!");
-          return "Timeout";
-        }
-        string str2 = str1.Contains("IsSuccess: True").ToString();
-        Program.RuntimeLog(str2 == "True" ? "INFO" : "WARN", "Registration", "Submit", str2 == "True" ? "Draft submission confirmed by API response." : "Draft submission was not confirmed by API response.");
-        if (str2 == "False")
-        {
-          if (str1.Contains("HTTP 403:") || str1.Contains("Error: 403:"))
+          object obj = Form1.EvalJS(script);
+          if (obj != null)
           {
-            Form1.FastLogger.Log($" Рега неудача ФОРБИДЕН : {str1}\n");
-            Form1.status_work = "forbidden";
-            Form1.Work = false;
-            Form1.check_time = false;
-            Form1.now_car_index = 0;
+            string str1 = obj.ToString();
+            if (str1 == "Timeout")
+            {
+              Program.RuntimeLog("WARN", "Registration", "Submit", "Draft submission timed out after 15s; no request completed.");
+              Form1.FastLogger.Log("Рега неудача: Таймаут 15 сек (все запросы зависли или вернули 422). Может быть секретка!!!!!");
+              return "Timeout";
+            }
+
+            // ЕСЛИ СЕРВЕР ЗАНЯТ (ServiceBusy) - ЖДЕМ И ПРОБУЕМ СНОВА
+            if (str1.Contains("ServiceBusy") || str1.Contains("49002"))
+            {
+                Program.RuntimeLog("WARN", "Registration", "Submit", $"Сервер занят (ServiceBusy). Попытка {attempt}/3. Ждем 1.5 сек...");
+                Thread.Sleep(1500);
+                continue; // Идем на следующую попытку цикла
+            }
+
+            string str2 = str1.Contains("IsSuccess: True").ToString();
+            Program.RuntimeLog(str2 == "True" ? "INFO" : "WARN", "Registration", "Submit", str2 == "True" ? "Draft submission confirmed by API response." : "Draft submission was not confirmed by API response.");
+            
+            if (str2 == "False")
+            {
+              if (str1.Contains("HTTP 403:") || str1.Contains("Error: 403:"))
+              {
+                Form1.FastLogger.Log($" Рега неудача ФОРБИДЕН : {str1}\n");
+                Form1.status_work = "forbidden";
+                Form1.Work = false;
+                Form1.check_time = false;
+                Form1.now_car_index = 0;
+              }
+              else if (str1.Contains("Error: 502:") || str1.Contains("Error: 503:") || str1.Contains("Error: 504:"))
+                Form1.FastLogger.Log($" Рега неудача (серверная ошибка) : {str1}\n");
+              else
+                Form1.FastLogger.Log(" Рега неудача : " + str1);
+            }
+            
+            // Если мы дошли сюда, значит это не ServiceBusy (либо успех, либо другая ошибка). Возвращаем результат.
+            return str2; 
           }
-          else if (str1.Contains("Error: 502:") || str1.Contains("Error: 503:") || str1.Contains("Error: 504:"))
-            Form1.FastLogger.Log($" Рега неудача (серверная ошибка) : {str1}\n");
-          else
-            Form1.FastLogger.Log(" Рега неудача : " + str1);
+          
+          Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission returned no response.");
+          Form1.FastLogger.Log("Submit draft ERROR");
+          return "Error";
         }
-        return str2;
-      }
-      Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission returned no response.");
-      Form1.FastLogger.Log("Submit draft ERROR");
-      return "Error";
+        catch (Exception ex)
+        {
+          Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission script failed.", ex);
+          System.Console.WriteLine("Error executing script: " + ex.Message);
+          return "Error";
+        }
     }
-    catch (Exception ex)
-    {
-      Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission script failed.", ex);
-      System.Console.WriteLine("Error executing script: " + ex.Message);
-      return "Error";
-    }
+    
+    // Если вышли из цикла (все 3 попытки вернули ServiceBusy)
+    Program.RuntimeLog("ERROR", "Registration", "Submit", "Server is busy after 3 attempts. Giving up.");
+    return "False";
   }
 
   private static bool TryParsePortalSlot(string rawSlot, out DateTime slot)
@@ -4332,7 +4337,7 @@ label_71:
       if (str1 == "429") 
       { 
           Form1.FastLogger.Log("Сервер вернул 429 на запрос капчи. Ждем и выходим.");
-          Thread.Sleep(2000); 
+          Thread.Sleep(1000); 
           return "repeat"; 
       }
       
@@ -4398,7 +4403,7 @@ label_71:
           List<(int X, int Y)> coords = new List<(int X, int Y)> { (x, y) };
           string validateResp = Form1.ValidateCaptchaV1(token, coords, Form1.needData[Form1.now_car_index].FacilityId, Form1.needData[Form1.now_car_index].ReservationId, wantSlots, Form1.needData[Form1.now_car_index].EncryptedTso);
           
-          Thread.Sleep(250); // Небольшая пауза между кликами
+          Thread.Sleep(100); // Небольшая пауза между кликами
 
           if (validateResp == null) { stepFailed = true; break; }
 
@@ -4561,7 +4566,7 @@ label_71:
       string wantSlots2 = Form1.GetWantSlots(wantTime);
       int transportType = Form1.needData[Form1.now_car_index].TransportType;
       string encryptedTso = Form1.needData[Form1.now_car_index].EncryptedTso;
-      if ((double) Form1.waitAfterValidate > 1.0)
+      if ((double) Form1.waitAfterValidate > 1.0 && !Form1.sratNaSlot) 
         Thread.Sleep((int) Form1.waitAfterValidate);
       Form1.FastLogger.Log($"Ожидал перед отправкой на регу/перенос {(int) Form1.waitAfterValidate}, отправил запрос");
       if (!Form1.needData[Form1.now_car_index].isCreateReservation)
@@ -4931,6 +4936,12 @@ label_71:
     if (Form1._tokenManager.IsRunning)
       this.label2.Text = "Токен активен уже : " + (DateTime.Now - (Form1._tokenManager.LastUpdate == DateTime.MinValue ? DateTime.Now : Form1._tokenManager.LastUpdate)).ToString();
     
+    // ЗАЩИТА ОТ ВЫЛЕТА:
+    if (Form1.needData != null && Form1.now_car_index >= 0 && Form1.now_car_index < Form1.needData.Length)
+    {
+      this.checkBox2.Checked = !Form1.needData[Form1.now_car_index].isCreateReservation;
+    }
+
     this.label1.Text = Form1.slot_now;
   }
 
@@ -8442,7 +8453,7 @@ internal class puzzleEngine : IDisposable
 
   public static bool IsInitialized => puzzleEngine._isInitialized;
 
-  public static void Initialize(bool useDml = false)
+  public static void Initialize(bool useDml = true)
   {
     if (puzzleEngine._isInitialized)
       return;
@@ -8488,6 +8499,19 @@ internal class puzzleEngine : IDisposable
         return;
       try
       {
+// === ДИАГНОСТИКА ПРОВАЙДЕРОВ ===
+        string providersString = puzzleEngine._providerName ?? "unknown";
+        try
+        {
+          var available = OrtEnv.Instance().GetAvailableProviders();
+          providersString += " (available: " + string.Join(", ", available) + ")";
+        }
+        catch { }
+
+        System.Console.WriteLine("🔍 ONNX Provider: " + providersString);
+        Program.RuntimeLog("INFO", "Captcha.Puzzle", "Providers", "Провайдер: " + providersString);
+// ===================================
+
         Stopwatch stopwatch = Stopwatch.StartNew();
         string inputName = session.InputNames.First<string>();
         float[] numArray1 = new float[3 * 224 * 224]; // 150528
@@ -8500,6 +8524,7 @@ internal class puzzleEngine : IDisposable
         using (session.Run((IReadOnlyCollection<NamedOnnxValue>) inputs))
         {
           stopwatch.Stop();
+          
           puzzleEngine._isWarmedUp = true;
           Program.RuntimeLog("INFO", "Captcha.Puzzle", "Warmup",
             $"Puzzle model warmed up in {stopwatch.ElapsedMilliseconds}ms; provider={puzzleEngine._providerName}.");
@@ -8558,51 +8583,85 @@ internal class puzzleEngine : IDisposable
     }
   }
 
-  private static InferenceSession CreateSession(string modelPath, string modelPathCPU, bool tryDml)
-  {
+private static SessionOptions MakeOptions(bool dml)
+{
+    var o = new SessionOptions
+    {
+        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+        LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR
+    };
+
+    if (dml)
+    {
+        // Требования DirectML EP
+        o.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+        o.EnableMemoryPattern = false;
+        o.AppendExecutionProvider_DML(0); // при необходимости вынести deviceId в настройки
+    }
+    else
+    {
+        o.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+        o.IntraOpNumThreads = Math.Max(1, Math.Min(Environment.ProcessorCount / 2, 8));
+        o.InterOpNumThreads = 1;
+    }
+    return o;
+}
+
+private static InferenceSession CreateSession(string modelPath, string modelPathCPU, bool tryDml)
+{
     string fullPath = puzzleEngine.GetAssetPath(modelPath);
     string assetPath = puzzleEngine.GetAssetPath(modelPathCPU);
     if (!File.Exists(fullPath))
-      throw new FileNotFoundException("❌ Модель не найдена: " + fullPath);
-    Func<SessionOptions> func = (Func<SessionOptions>) (() => new SessionOptions()
-    {
-      GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-      ExecutionMode = ExecutionMode.ORT_PARALLEL,
-      IntraOpNumThreads = Math.Min(Environment.ProcessorCount / 2, 8),
-      InterOpNumThreads = 1,
-      LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR
-    });
+        throw new FileNotFoundException("❌ Модель не найдена: " + fullPath);
+
     if (tryDml)
     {
-      try
-      {
-        SessionOptions dmlOptions = func();
-        dmlOptions.AppendExecutionProvider_DML();
-        using (CancellationTokenSource cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(10.0)))
+        SessionOptions dmlOptions = null;
+        try
         {
-          Task<InferenceSession> task = Task.Run<InferenceSession>((Func<InferenceSession>) (() => new InferenceSession(fullPath, dmlOptions)), cancellationTokenSource.Token);
-          if (((Task) task).Wait(TimeSpan.FromSeconds(10.0)))
-          {
-            puzzleEngine._providerName = "DirectML";
-            Program.RuntimeLog("INFO", "Captcha.Puzzle", "Provider", "DirectML provider loaded.");
-            Console.WriteLine("✅ DirectML provider active");
-            return task.Result;
-          }
-          Program.RuntimeLog("WARN", "Captcha.Puzzle", "Provider", "DirectML initialization timed out; falling back to CPU.");
-          Console.WriteLine("⚠️ DML timeout, falling back to CPU");
-        }
-      }
-      catch (Exception ex)
-      {
-        Program.RuntimeLog("WARN", "Captcha.Puzzle", "Provider", "DirectML initialization failed; falling back to CPU.", ex);
-        Console.WriteLine($"⚠️ DML error: {ex.Message}, using CPU");
-      }
-    }
-    puzzleEngine._providerName = "CPU";
-    Program.RuntimeLog("WARN", "Captcha.Puzzle", "Provider", "Running the puzzle model on CPU; CAPTCHA solving will be several times slower than on DirectML.");
-    return File.Exists(assetPath) ? new InferenceSession(assetPath, func()) : new InferenceSession(fullPath, func());
-  }
+            dmlOptions = MakeOptions(dml: true);
+            var opts = dmlOptions; // для замыкания
+            var task = Task.Run(() => new InferenceSession(fullPath, opts));
 
+            if (task.Wait(TimeSpan.FromSeconds(10)))
+            {
+                dmlOptions.Dispose();
+                puzzleEngine._providerName = "DirectML";
+                Program.RuntimeLog("INFO", "Captcha.Puzzle", "Provider", "DirectML provider loaded.");
+                Console.WriteLine("✅ DirectML provider active");
+                return task.Result;
+            }
+
+            // Таймаут: освободим всё, когда фоновая задача всё-таки завершится
+            task.ContinueWith(t =>
+            {
+                if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose();
+                opts.Dispose();
+            }, TaskScheduler.Default);
+            dmlOptions = null; // чтобы не освободить дважды в catch
+
+            Program.RuntimeLog("WARN", "Captcha.Puzzle", "Provider", "DirectML initialization timed out; falling back to CPU.");
+            Console.WriteLine("⚠️ DML timeout, falling back to CPU");
+        }
+        catch (Exception ex)
+        {
+            dmlOptions?.Dispose();
+            var real = (ex as AggregateException)?.Flatten().InnerException ?? ex;
+            Program.RuntimeLog("WARN", "Captcha.Puzzle", "Provider", "DirectML initialization failed; falling back to CPU.", real);
+            Console.WriteLine($"⚠️ DML error: {real.Message}, using CPU");
+        }
+    }
+
+    puzzleEngine._providerName = "CPU";
+    if (!tryDml)
+      Program.RuntimeLog("INFO", "Captcha.Puzzle", "Provider", "DirectML disabled by caller (tryDml=false); using CPU.");
+    else
+      Program.RuntimeLog("WARN", "Captcha.Puzzle", "Provider", "DirectML failed; running on CPU (several times slower).");
+
+    using var cpuOptions = MakeOptions(dml: false);
+    return new InferenceSession(File.Exists(assetPath) ? assetPath : fullPath, cpuOptions);
+    Program.RuntimeLog("INFO", "Captcha.Puzzle", "Provider", $"CreateSession: tryDml={tryDml}");
+}
   private static InferenceSession GetSession()
   {
     if (puzzleEngine._session != null)
@@ -8611,7 +8670,8 @@ internal class puzzleEngine : IDisposable
     {
       if (puzzleEngine._session != null)
         return puzzleEngine._session;
-      puzzleEngine._session = puzzleEngine.CreateSession("se2006.onnx", "se2006_cpu.onnx", false);
+      puzzleEngine._session = puzzleEngine.CreateSession("se2006.onnx", "se2006_cpu.onnx", true);
+      
       puzzleEngine._isInitialized = true;
       return puzzleEngine._session;
     }
@@ -8867,7 +8927,7 @@ internal class IconLocatorEngine : IDisposable
     }
   }
 
-  public static void Initialize(bool useDml = false)
+  public static void Initialize(bool useDml = true)
   {
     if (IconLocatorEngine._isInitialized)
       return;
@@ -9066,6 +9126,8 @@ internal class IconLocatorEngine : IDisposable
 
   private static InferenceSession CreateSession(string modelPath, bool tryDml)
   {
+    Program.RuntimeLog("INFO", "Captcha.Puzzle", "Provider",
+      $"CreateSession: tryDml={tryDml}\n{Environment.StackTrace}");
     string fullPath = Path.Combine(AppContext.BaseDirectory, modelPath);
     if (!File.Exists(fullPath))
       throw new FileNotFoundException("❌ Модель не найдена: " + fullPath);
