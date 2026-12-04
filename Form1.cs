@@ -127,7 +127,7 @@ public partial class Form1 : Form
   
   public static List<Form1.TimeslotItem> availableSlotsInfo = new List<Form1.TimeslotItem>();
   public static bool predictCaptcha = false;
-  private static int wait4sec = 4000;
+  private static int wait4sec = 2000;
   private static bool another = false;
   private 
   #nullable enable
@@ -1422,13 +1422,13 @@ public partial class Form1 : Form
             }
             catch
             {
-              Form1.wait4sec = 3501;
+              Form1.wait4sec = 2000;
             }
           }
           else
           {
             File.WriteAllText(Path.Combine(Form1.exeDirectory, "общее время не менее мс.txt"), "3501");
-            Form1.wait4sec = 3501;
+            Form1.wait4sec = 2000;
           }
           if (File.Exists(Path.Combine(Form1.exeDirectory, "одиночный запрос.txt")))
           {
@@ -4624,7 +4624,7 @@ label_71:
           {
             Program.RuntimeLog("INFO", "Registration", "Submit", $"Registration confirmed; car {Form1.now_car_index + 1} of {Form1.carsCount}.");
             Form1.FastLogger.Log($" Рега УДАЧНАЯ : Слот {wantSlots1} -> {flag}\n---------\n");
-            Form1.needData[Form1.now_car_index].isCreateReservation = false;
+            
             Form1.needData[Form1.now_car_index].ArrivalDatePlan = Form1.GetWantSlots(wantTime, (byte) 3);
             int num = Math.Min(Form1.carsCount, Form1.needData.Length) - 1;
             if (Form1.now_car_index >= num)
@@ -4937,10 +4937,10 @@ label_71:
       this.label2.Text = "Токен активен уже : " + (DateTime.Now - (Form1._tokenManager.LastUpdate == DateTime.MinValue ? DateTime.Now : Form1._tokenManager.LastUpdate)).ToString();
     
     // ЗАЩИТА ОТ ВЫЛЕТА:
-    if (Form1.needData != null && Form1.now_car_index >= 0 && Form1.now_car_index < Form1.needData.Length)
-    {
-      this.checkBox2.Checked = !Form1.needData[Form1.now_car_index].isCreateReservation;
-    }
+    //if (Form1.needData != null && Form1.now_car_index >= 0 && Form1.now_car_index < Form1.needData.Length)
+    //{
+    //  this.checkBox2.Checked = !Form1.needData[Form1.now_car_index].isCreateReservation;
+    //}
 
     this.label1.Text = Form1.slot_now;
   }
@@ -5224,13 +5224,13 @@ label_71:
         }
         catch
         {
-          Form1.wait4sec = 3501;
+          Form1.wait4sec = 2000;
         }
       }
       else
       {
         File.WriteAllText(Path.Combine(Form1.exeDirectory, "общее время не менее мс.txt"), "3501");
-        Form1.wait4sec = 3501;
+        Form1.wait4sec = 2000;
       }
       for (int i = 0; i < Form1.customDatePicker.pickerCount; ++i)
         Form1.customDatePicker.succes[i].Image = (Image) Resources.down_arrow;
