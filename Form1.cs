@@ -209,6 +209,8 @@ public partial class Form1 : Form
   private CheckBox checkBox6;
   private static bool _captchaSampleSaved;
 
+  
+  
   private static FontFamily UiFontFamily(FontCollection collection)
   {
     return Form1.UiFontFamily(collection, "Tilda Sans VF");
@@ -1396,7 +1398,7 @@ public partial class Form1 : Form
     await Task.Delay(2000);
   }
 
-  public async Task<string> SetSliderAndGetImageAsync(int sliderValue)
+  public static async Task<string> SetSliderAndGetImageAsync(int sliderValue)
   {
     string script = $@"
     (async function() {{
@@ -1422,129 +1424,131 @@ public partial class Form1 : Form
     string result = await Form1.EvalJSAsync(script);
     return result;
   }
-}
 
+ 
 
-
-public static double CalculateSeamScore(Bitmap bmp)
-{
-  try
+  public static async Task SolveSliderPuzzleAsync()
   {
-    using (Mat mat = OpenCvSharp.Extensions.BitmapConverter.ToMat(bmp))
-    using (Mat gray = mat.CvtColor(ColorConversionCodes.BGR2GRAY))
-    {
-      // Картинка 3x3. Ищем стыки на 1/3 и 2/3 ширины/высоты.
-      int w = gray.Width;
-      int h = gray.Height;
-      int[] seamX = { w / 3, (w * 2) / 3 };
-      int[] seamY = { h / 3, (h * 2) / 3 };
+      Program.RuntimeLog("INFO", "Captcha", "Puzzle", "Начинаем перебор слайдера (0-14)...");
+      
+      int bestValue = 0;
+      double minScore = double.MaxValue;
+      Bitmap bestImage = null;
 
-      double totalDiff = 0;
-            
-      // Проверяем вертикальные стыки
-      foreach (int x in seamX)
+      // Перебираем все возможные положения слайдера
+      for (int i = 0; i <= 14; i++)
       {
-        if (x >= w - 1) continue;
-        for (int y = 0; y < h; y++)
-        {
-          byte left = gray.At<byte>(y, x - 1);
-          byte right = gray.At<byte>(y, x);
-          totalDiff += Math.Abs(left - right);
-        }
+          string base64 = await SetSliderAndGetImageAsync(i);
+          
+          if (string.IsNullOrEmpty(base64) || base64.StartsWith("ERROR"))
+          {
+              Program.RuntimeLog("ERROR", "Captcha", "Puzzle", $"Ошибка при значении {i}: {base64}");
+              continue;
+          }
+
+          // Убираем префикс data:image/png;base64,
+          string rawBase64 = base64.Substring(base64.IndexOf(",") + 1);
+          byte[] imageBytes = Convert.FromBase64String(rawBase64);
+          
+          using (MemoryStream ms = new MemoryStream(imageBytes))
+          {
+              Bitmap bmp = new Bitmap(ms);
+              double score = CalculateSeamScore(bmp);
+              
+              Program.RuntimeLog("DEBUG", "Captcha", "Puzzle", $"Позиция {i}: score = {score:F2}");
+
+              if (score < minScore)
+              {
+                  minScore = score;
+                  bestValue = i;
+                  bestImage?.Dispose();
+                  bestImage = new Bitmap(bmp);
+              }
+              else
+              {
+                  bmp.Dispose();
+              }
+          }
       }
 
-      // Проверяем горизонтальные стыки
-      foreach (int y in seamY)
+      Program.RuntimeLog("INFO", "Captcha", "Puzzle", $"Лучшая позиция: {bestValue} (score={minScore:F2})");
+
+      // Ставим ползунок на найденное лучшее значение
+      await SetSliderAndGetImageAsync(bestValue);
+      await Task.Delay(500); // Даем UI обновиться
+
+      // Нажимаем кнопку "Отправить"
+      string submitScript = @"
+      (function() {
+          // Ищем кнопку по классу из твоего HTML
+          const btn = document.querySelector('.verify-button'); 
+          if (btn) {
+              btn.click();
+              return 'SUBMITTED';
+          }
+          return 'ERROR: Кнопка Отправить не найдена';
+      })();";
+
+      string submitResult = await Form1.EvalJSAsync(submitScript);
+      Program.RuntimeLog("INFO", "Captcha", "Puzzle", $"Результат отправки: {submitResult}");
+
+      await Task.Delay(2000); // Ждем ответа от сервера
+
+      if (bestImage != null)
       {
-        if (y >= h - 1) continue;
-        for (int x = 0; x < w; x++)
-        {
-          byte top = gray.At<byte>(y - 1, x);
-          byte bottom = gray.At<byte>(y, x);
-          totalDiff += Math.Abs(top - bottom);
-        }
+          // Можно сохранить лучшую картинку для отладки
+          // bestImage.Save("best_puzzle_solved.png", ImageFormat.Png);
+          bestImage.Dispose();
       }
-            
-      return totalDiff; // Чем меньше это число, тем лучше стыкуются края
-    }
   }
-  catch { return double.MaxValue; }
-}
 
-public async Task SolveSliderPuzzleAsync()
-{
-    Program.RuntimeLog("INFO", "Captcha", "Puzzle", "Начинаем перебор слайдера (0-14)...");
-    
-    int bestValue = 0;
-    double minScore = double.MaxValue;
-    Bitmap bestImage = null;
 
-    // Перебираем все возможные положения слайдера
-    for (int i = 0; i <= 14; i++)
+
+  public static double CalculateSeamScore(Bitmap bmp)
+  {
+    try
     {
-        string base64 = await SetSliderAndGetImageAsync(i);
-        
-        if (string.IsNullOrEmpty(base64) || base64.StartsWith("ERROR"))
-        {
-            Program.RuntimeLog("ERROR", "Captcha", "Puzzle", $"Ошибка при значении {i}: {base64}");
-            continue;
-        }
+      using (Mat mat = OpenCvSharp.Extensions.BitmapConverter.ToMat(bmp))
+      using (Mat gray = mat.CvtColor(ColorConversionCodes.BGR2GRAY))
+      {
+        int w = gray.Width;
+        int h = gray.Height;
+        int[] seamX = { w / 3, (w * 2) / 3 };
+        int[] seamY = { h / 3, (h * 2) / 3 };
 
-        // Убираем префикс data:image/png;base64,
-        string rawBase64 = base64.Substring(base64.IndexOf(",") + 1);
-        byte[] imageBytes = Convert.FromBase64String(rawBase64);
-        
-        using (MemoryStream ms = new MemoryStream(imageBytes))
-        {
-            Bitmap bmp = new Bitmap(ms);
-            double score = CalculateSeamScore(bmp);
+        double totalDiff = 0;
+        int offset = 3; // Отступаем 3 пикселя от линии сетки, чтобы не сравнивать черные рамки
             
-            Program.RuntimeLog("DEBUG", "Captcha", "Puzzle", $"Позиция {i}: score = {score:F2}");
-
-            if (score < minScore)
-            {
-                minScore = score;
-                bestValue = i;
-                bestImage?.Dispose();
-                bestImage = new Bitmap(bmp);
-            }
-            else
-            {
-                bmp.Dispose();
-            }
+        // Проверяем вертикальные стыки
+        foreach (int x in seamX)
+        {
+          if (x >= w - offset - 1) continue;
+          for (int y = 0; y < h; y++)
+          {
+            byte left = gray.At<byte>(y, x - offset);
+            byte right = gray.At<byte>(y, x + offset);
+            totalDiff += Math.Abs(left - right);
+          }
         }
-    }
 
-    Program.RuntimeLog("INFO", "Captcha", "Puzzle", $"Лучшая позиция: {bestValue} (score={minScore:F2})");
-
-    // Ставим ползунок на найденное лучшее значение
-    await SetSliderAndGetImageAsync(bestValue);
-    await Task.Delay(500); // Даем UI обновиться
-
-    // Нажимаем кнопку "Отправить"
-    string submitScript = @"
-    (function() {
-        // Ищем кнопку по классу из твоего HTML
-        const btn = document.querySelector('.verify-button'); 
-        if (btn) {
-            btn.click();
-            return 'SUBMITTED';
+        // Проверяем горизонтальные стыки
+        foreach (int y in seamY)
+        {
+          if (y >= h - offset - 1) continue;
+          for (int x = 0; x < w; x++)
+          {
+            byte top = gray.At<byte>(y - offset, x);
+            byte bottom = gray.At<byte>(y + offset, x);
+            totalDiff += Math.Abs(top - bottom);
+          }
         }
-        return 'ERROR: Кнопка Отправить не найдена';
-    })();";
-
-    string submitResult = await Form1.EvalJSAsync(submitScript);
-    Program.RuntimeLog("INFO", "Captcha", "Puzzle", $"Результат отправки: {submitResult}");
-
-    await Task.Delay(2000); // Ждем ответа от сервера
-
-    if (bestImage != null)
-    {
-        // Можно сохранить лучшую картинку для отладки
-        // bestImage.Save("best_puzzle_solved.png", ImageFormat.Png);
-        bestImage.Dispose();
+            
+        return totalDiff;
+      }
     }
-}
+    catch { return double.MaxValue; }
+  }
+
 
   private static string PrepareManualTestProfileDirectory(string profileFolderName)
   {
@@ -4367,117 +4371,7 @@ label_71:
     }
   }
 
-  public static string SubmitDraft(
-    string reservationId,
-    string countryId,
-    string facilityId,
-    string arrivalDatePlan,
-    string timeslot,
-    int intervalIndex,
-    int transportType,
-    int modeType,
-    bool isTso,
-    string encryptedTso,
-    string captchaToken)
-  {
-    string escapedJson = JsonConvert.SerializeObject((object) new
-    {
-      reservationId = reservationId,
-      countryId = countryId,
-      facilityId = facilityId,
-      arrivalDatePlan = arrivalDatePlan,
-      timeslot = timeslot,
-      intervalIndex = intervalIndex,
-      transportType = transportType,
-      modeType = modeType,
-      isTso = isTso,
-      encryptedTso = encryptedTso,
-      captchaToken = captchaToken
-    }).Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
-    
-    if (Form1.SingleRequestMode)
-    {
-      Program.RuntimeLog("INFO", "Registration", "Submit", "Sending one draft submission request.");
-      string str = Form1.ExecuteSingleJsonPost("https://eopp.epd-portal.ru/reservations-api/v1/SubmitDraft", escapedJson);
-      bool flag = Form1.IsSuccessfulApiResponse(str);
-      if (!flag && string.Equals(str, "403", StringComparison.OrdinalIgnoreCase))
-      {
-        Form1.status_work = "forbidden";
-        Form1.Work = false;
-        Form1.check_time = false;
-        Form1.now_car_index = 0;
-      }
-      Program.RuntimeLog(flag ? "INFO" : "WARN", "Registration", "Submit", flag ? "Draft submission confirmed by API response." : "Draft submission was not confirmed by API response.");
-      return flag.ToString();
-    }
-    
-    string script = $"\r\n(function() {{\r\n    return new Promise(function(resolve) {{\r\n        var finished = false;\r\n        var xhrs = [];\r\n        var url = 'https://eopp.epd-portal.ru/reservations-api/v1/SubmitDraft';\r\n        var t1, t2, tTimeout;\r\n        var pendingRequests = 3; // Общее количество запланированных запросов в каскаде\r\n        \r\n        function processResponse(xhr) {{\r\n            if (finished) return;\r\n\r\n            // СПЕЦИАЛЬНАЯ ЛОГИКА 429: Игнорируем, если есть хоть один другой ожидающий запрос\r\n            // ИЛИ есть еще запланированные запросы, которые еще не отправлены\r\n            if (xhr.status == 429) {{\r\n                var hasPending = xhrs.some(function(x) {{ \r\n                    return x !== xhr && x.readyState < 4; \r\n                }});\r\n                if (hasPending || pendingRequests > xhrs.length) {{\r\n                    return; \r\n                }}\r\n            }}\r\n\r\n            // СПЕЦИАЛЬНАЯ ЛОГИКА ДЛЯ СЕРВЕРНЫХ ОШИБОК (502, 503, 504)\r\n            // Игнорируем, если есть другие ожидающие запросы \r\n            // ИЛИ есть еще запланированные запросы, которые еще не отправлены\r\n            if (xhr.status == 502 || xhr.status == 503 || xhr.status == 504) {{\r\n                var hasPending = xhrs.some(function(x) {{ \r\n                    return x !== xhr && x.readyState < 4; \r\n                }});\r\n                if (hasPending || pendingRequests > xhrs.length) {{\r\n                    return; // Игнорируем серверную ошибку, ждем ответа от других запросов\r\n                }}\r\n                // Если это последний запрос и он вернул 502/503/504 - завершаем с ошибкой\r\n            }}\r\n\r\n            // ПОЛНОЕ ИГНОРИРОВАНИЕ 422\r\n            // Если любой запрос (даже первый) вернул 422, мы его не считаем.\r\n            // Пусть гонка продолжается, ждем успеха или общего таймаута.\r\n            if (xhr.status == 422) {{\r\n                return; \r\n            }}\r\n\r\n            // Обычная логика завершения для всех остальных статусов\r\n            finished = true;\r\n            clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);\r\n            xhrs.forEach(function(x) {{ if (x !== xhr) try {{ x.abort(); }} catch(e) {{}} }});\r\n            if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.responseText);\r\n            else resolve('Error: ' + xhr.status + ': ' + xhr.responseText);\r\n        }}\r\n\r\n        function makeRequest() {{\r\n            if (finished) return;\r\n            var xhr = new XMLHttpRequest();\r\n            xhr.open('POST', url, true);\r\n            xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');\r\n            xhr.setRequestHeader('Content-Type', 'application/json');\r\n             \r\n            xhr.setRequestHeader('Facilitymode', 'false');\r\n            xhr.setRequestHeader('User-Local-Time', new Date().toISOString());\r\n            \r\n            xhr.onload = function() {{ processResponse(xhr); }};\r\n            xhr.onerror = function() {{\r\n                // Проверяем также, есть ли еще запланированные запросы\r\n                if (xhrs.every(function(x) {{ return x.readyState === 4 && x.status === 0; }}) && pendingRequests === xhrs.length) {{ \r\n                    finished = true; \r\n                    clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);\r\n                    resolve('error'); \r\n                }}\r\n            }};\r\n            xhr.onabort = function() {{}};\r\n            xhrs.push(xhr);\r\n            try {{ xhr.send('{escapedJson}'); }} catch (e) {{}}\r\n        }}\r\n\r\n        makeRequest();\r\n        t1 = setTimeout(makeRequest, 1300);\r\n        t2 = setTimeout(makeRequest, 3500);\r\n\r\n        tTimeout = setTimeout(function() {{\r\n            if (!finished) {{ \r\n                finished = true; \r\n                clearTimeout(t1); clearTimeout(t2);\r\n                resolve('Timeout'); \r\n            }}\r\n        }}, 15000);\r\n    }});\r\n}})();\r\n";
-    
-    Program.RuntimeLog("INFO", "Registration", "Submit", "Sending the draft submission cascade (up to three requests).");
-    
-    // === ДОБАВЛЯЕМ ЦИКЛ ДЛЯ ПОВТОРНЫХ ПОПЫТОК ПРИ SERVICE_BUSY ===
-    for (int attempt = 1; attempt <= 3; attempt++)
-    {
-        try
-        {
-          object obj = Form1.EvalJS(script);
-          if (obj != null)
-          {
-            string str1 = obj.ToString();
-            if (str1 == "Timeout")
-            {
-              Program.RuntimeLog("WARN", "Registration", "Submit", "Draft submission timed out after 15s; no request completed.");
-              Form1.FastLogger.Log("Рега неудача: Таймаут 15 сек (все запросы зависли или вернули 422). Может быть секретка!!!!!");
-              return "Timeout";
-            }
-
-            // ЕСЛИ СЕРВЕР ЗАНЯТ (ServiceBusy) - ЖДЕМ И ПРОБУЕМ СНОВА
-            if (str1.Contains("ServiceBusy") || str1.Contains("49002"))
-            {
-                Program.RuntimeLog("WARN", "Registration", "Submit", $"Сервер занят (ServiceBusy). Попытка {attempt}/3. Ждем 1.5 сек...");
-                Thread.Sleep(1500);
-                continue; // Идем на следующую попытку цикла
-            }
-
-            string str2 = str1.Contains("IsSuccess: True").ToString();
-            Program.RuntimeLog(str2 == "True" ? "INFO" : "WARN", "Registration", "Submit", str2 == "True" ? "Draft submission confirmed by API response." : "Draft submission was not confirmed by API response.");
-            
-            if (str2 == "False")
-            {
-              if (str1.Contains("HTTP 403:") || str1.Contains("Error: 403:"))
-              {
-                Form1.FastLogger.Log($" Рега неудача ФОРБИДЕН : {str1}\n");
-                Form1.status_work = "forbidden";
-                Form1.Work = false;
-                Form1.check_time = false;
-                Form1.now_car_index = 0;
-              }
-              else if (str1.Contains("Error: 502:") || str1.Contains("Error: 503:") || str1.Contains("Error: 504:"))
-                Form1.FastLogger.Log($" Рега неудача (серверная ошибка) : {str1}\n");
-              else
-                Form1.FastLogger.Log(" Рега неудача : " + str1);
-            }
-            
-            // Если мы дошли сюда, значит это не ServiceBusy (либо успех, либо другая ошибка). Возвращаем результат.
-            return str2; 
-          }
-          
-          Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission returned no response.");
-          Form1.FastLogger.Log("Submit draft ERROR");
-          return "Error";
-        }
-        catch (Exception ex)
-        {
-          Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission script failed.", ex);
-          System.Console.WriteLine("Error executing script: " + ex.Message);
-          return "Error";
-        }
-    }
-    
-    // Если вышли из цикла (все 3 попытки вернули ServiceBusy)
-    Program.RuntimeLog("ERROR", "Registration", "Submit", "Server is busy after 3 attempts. Giving up.");
-    return "False";
-  }
+  
 
   private static bool TryParsePortalSlot(string rawSlot, out DateTime slot)
   {
@@ -4645,7 +4539,7 @@ label_71:
         wantSlots = string.Concat(strArray2);
         break;
       case 2:
-        wantSlots = wantDate.Hour.ToString();
+        wantSlots = (wantDate.Hour + 1).ToString();
         break;
       case 3:
         string[] strArray3 = new string[8];
@@ -4700,7 +4594,7 @@ label_71:
   }
 
   public static string Alg_cap_New(DateTime timeslot)
-{
+  {
     Form1.FastLogger.Log($"[START] Alg_cap_New (AI Mode) вызван. Timeslot: {timeslot}");
     
     if (string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].ReservationId) || string.IsNullOrEmpty(Form1.needData[Form1.now_car_index].FacilityId))
@@ -4713,14 +4607,13 @@ label_71:
     while (Form1.Work)
     {
       Form1.FastLogger.Log("Запрос капчи с сервера...");
-      Thread.Sleep(100); // Чуть снизил паузу
+      Thread.Sleep(100);
       
       str1 = Form1.SimulateCaptcha(Form1.needData[Form1.now_car_index].FacilityId, wantSlots, Form1.needData[Form1.now_car_index].ReservationId, Form1.needData[Form1.now_car_index].EncryptedTso);
       
       if (str1 == "403" || str1 == "406") return "forbidden";
       if (str1 == "400") return "noslots";
       
-      // Если сервер сразу вернул 429, не долбим его, а выходим
       if (str1 == "429") 
       { 
           Form1.FastLogger.Log("Сервер вернул 429 на запрос капчи. Ждем и выходим.");
@@ -4732,9 +4625,29 @@ label_71:
       if (str1.TrimStart().StartsWith("<") || str1.Contains("<html")) return "forbidden";
 
       string currentJson = str1;
+      
+      // === ПРОВЕРКА НА КАПЧУ-ПАЗЛ (СЛАЙДЕР) ===
+      // Если в JSON есть поле tiles, значит это пазл
+      if (currentJson.Contains("\"tiles\""))
+      {
+          Program.RuntimeLog("INFO", "Captcha", "Slider", "Обнаружена капча-пазл (слайдер). Решаем в C#...");
+          
+          string resultToken = SolveSliderPuzzleFromJson(currentJson, timeslot);
+          if (resultToken != "error")
+          {
+              Form1.FastLogger.Log($"[SUCCESS] Капча-пазл пройдена! Токен: {resultToken}");
+              return resultToken;
+          }
+          
+          Form1.FastLogger.Log("Капча-пазл не пройдена, пробуем заново...");
+          Thread.Sleep(1000);
+          continue;
+      }
+      // ==========================================
+
+      // Если дошли сюда, значит это СТАРАЯ капча с иконками
       string finalSuccessToken = "";
       bool stepFailed = false;
-      
       List<(int X, int Y)> clickedCoords = new List<(int X, int Y)>();
 
       for (int step = 1; step <= 5; step++)
@@ -4742,7 +4655,13 @@ label_71:
           Form1.FastLogger.Log($"[Шаг {step}/5] Парсинг картинок...");
           
           Bitmap[] images = Form1.GetCapthaImages(currentJson);
-          if (images == null || images.Length < 2) { stepFailed = true; break; }
+          
+          if (images == null || images.Length < 2)
+          {
+              Form1.FastLogger.Log("[FAIL] Нейросеть не нашла картинку на шаге " + step);
+              stepFailed = true; 
+              break;
+          }
 
           string token = "";
           try { token = JObject.Parse(currentJson)["token"]?.ToString() ?? ""; } 
@@ -4770,7 +4689,6 @@ label_71:
           int x = (int)Math.Round(result.IconPositions[0].X);
           int y = (int)Math.Round(result.IconPositions[0].Y);
           
-          // ПРОВЕРКА НА ПОВТОРНЫЙ КЛИК
           bool isDuplicate = false;
           foreach (var pt in clickedCoords)
           {
@@ -4790,11 +4708,10 @@ label_71:
           List<(int X, int Y)> coords = new List<(int X, int Y)> { (x, y) };
           string validateResp = Form1.ValidateCaptchaV1(token, coords, Form1.needData[Form1.now_car_index].FacilityId, Form1.needData[Form1.now_car_index].ReservationId, wantSlots, Form1.needData[Form1.now_car_index].EncryptedTso);
           
-          Thread.Sleep(100); // Небольшая пауза между кликами
+          Thread.Sleep(100);
 
           if (validateResp == null) { stepFailed = true; break; }
 
-          // ЕСЛИ ПОЛУЧИЛИ 429, ВЫХОДИМ ИЗ КАПЧИ НЕМЕДЛЕННО
           if (validateResp.Contains("429"))
           {
               Form1.FastLogger.Log("Сервер вернул 429. Выходим, чтобы не банили.");
@@ -4853,8 +4770,147 @@ label_71:
       }
     }
     return "error";
-}
+  }
 
+  private static Bitmap Base64ToBitmap(string base64)
+  {
+    try
+    {
+      int num = base64.IndexOf(',');
+      if (num >= 0) base64 = base64.Substring(num + 1);
+      using (MemoryStream ms = new MemoryStream(Convert.FromBase64String(base64)))
+      {
+        return new Bitmap(ms);
+      }
+    }
+    catch { return null; }
+  }
+  
+  public static string SolveSliderPuzzleFromJson(string json, DateTime timeslot)
+  {
+    try
+    {
+      JObject root = JObject.Parse(json);
+      JObject front = (JObject)(root["front"] ?? root["puzzle"]);
+      if (front == null) return "error";
+
+      JArray tiles = (JArray)front["tiles"];
+      JArray variants = (JArray)front["variantsCapture"];
+      string token = root["token"]?.ToString();
+
+      if (tiles == null || variants == null || string.IsNullOrEmpty(token)) return "error";
+
+      Dictionary<string, Bitmap> tileImages = new Dictionary<string, Bitmap>();
+      foreach (JToken tile in tiles)
+      {
+          string tileId = tile["tileId"]?.ToString();
+          string imgData = tile["imageData"]?.ToString();
+          if (tileId != null && imgData != null)
+          {
+              tileImages[tileId] = Base64ToBitmap(imgData);
+          }
+      }
+
+      if (tileImages.Count == 0) return "error";
+
+      int bestVariant = 0;
+      double minScore = double.MaxValue;
+      int tileW = tileImages.Values.First().Width;
+      int tileH = tileImages.Values.First().Height;
+
+      for (int i = 0; i < variants.Count; i++)
+      {
+          JArray variant = (JArray)variants[i];
+          if (variant.Count != 9) continue;
+
+          Bitmap combined = new Bitmap(tileW * 3, tileH * 3);
+          using (Graphics g = Graphics.FromImage(combined))
+          {
+              for (int j = 0; j < 9; j++)
+              {
+                  string tileId = variant[j].ToString();
+                  if (tileImages.ContainsKey(tileId))
+                  {
+                      int x = (j % 3) * tileW;
+                      int y = (j / 3) * tileH;
+                      g.DrawImage(tileImages[tileId], x, y, tileW, tileH);
+                  }
+              }
+          }
+
+          double score = CalculateSeamScore(combined);
+          if (score < minScore)
+          {
+              minScore = score;
+              bestVariant = i;
+          }
+          combined.Dispose();
+      }
+
+      Program.RuntimeLog("INFO", "Captcha", "Puzzle", $"Лучшая позиция: {bestVariant} (score={minScore:F2})");
+
+      string wantSlots = Form1.GetWantSlots(timeslot, (byte)3);
+      
+      // ИЗВЛЕКАЕМ МАССИВ GUID'ОВ ИЗ ПРАВИЛЬНОГО ВАРИАНТА
+      JArray correctVariant = (JArray)variants[bestVariant];
+      string[] answerArray = correctVariant.Select(x => x.ToString()).ToArray();
+
+      // Формируем правильный payload
+      var payload = new
+      {
+          captchaToken = token,
+          answer = answerArray, // <--- ПЕРЕДАЕМ МАССИВ СТРОК, А НЕ ИНДЕКС
+          payload = new
+          {
+              reservationId = Form1.needData[Form1.now_car_index].ReservationId,
+              facilityId = Form1.needData[Form1.now_car_index].FacilityId,
+              timeSlotData = wantSlots,
+              encryptedTso = Form1.needData[Form1.now_car_index].EncryptedTso
+          }
+      };
+
+      string escapedJson = JsonConvert.SerializeObject(payload)
+          .Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r");
+
+      string script = $@"
+      (function() {{
+          try {{
+              var xhr = new XMLHttpRequest();
+              xhr.open('POST', 'https://eopp.epd-portal.ru/reservations-api/v1/captcha-validate', false);
+              xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+              xhr.setRequestHeader('Content-Type', 'application/json');
+              xhr.setRequestHeader('Facilitymode', 'false');
+              xhr.setRequestHeader('User-Local-Time', new Date().toISOString());
+              xhr.send('{escapedJson}');
+              
+              if (xhr.status >= 200 && xhr.status < 300) return xhr.responseText;
+              return 'HTTP ' + xhr.status + ': ' + xhr.responseText;
+          }} catch (e) {{
+              return 'error: ' + e.message;
+          }}
+      }})();";
+
+      string resp = EvalJS(script)?.ToString() ?? "";
+      if (resp.Contains("\"isValid\":true") || resp.Contains("\"successToken\""))
+      {
+          string successToken = ExtractWordBetweenRegex(resp, "\"successToken\":\"", "\"");
+          if (!string.IsNullOrEmpty(successToken))
+          {
+              Form1.sc_token_save = successToken;
+              return successToken;
+          }
+      }
+      
+      Program.RuntimeLog("WARN", "Captcha", "Puzzle", "Ответ сервера: " + resp);
+      return "error";
+    }
+    catch (Exception ex)
+    {
+      Program.RuntimeLog("ERROR", "Captcha", "Puzzle", ex.Message);
+      return "error";
+    }
+  }
+    
   public static void Alg_cap(DateTime timeslot)
   {
     if (Form1.needData[Form1.now_car_index].ReservationId != "" && Form1.needData[Form1.now_car_index].FacilityId != "" && Form1.needData[Form1.now_car_index].TransportType != 0)
@@ -4949,12 +5005,20 @@ label_71:
       string facilityId = Form1.needData[Form1.now_car_index].FacilityId;
       int int32 = Convert.ToInt32(Form1.GetWantSlots(wantTime, (byte) 2));
       string reservationId = Form1.needData[Form1.now_car_index].ReservationId;
-      string wantSlots1 = Form1.GetWantSlots(wantTime, (byte) 1);
-      string wantSlots2 = Form1.GetWantSlots(wantTime);
+      
+      string wantSlots1 = Form1.GetWantSlots(wantTime, (byte) 1); // dd.MM.yyyy, HH:00 - HH:00 (для красивого лога)
+      string wantSlots2 = Form1.GetWantSlots(wantTime);           // yyyy-MM-dd (для внутренних нужд)
+      
+      // === НОВАЯ ПЕРЕМЕННАЯ: ПОЛНЫЙ ФОРМАТ ВРЕМЕНИ ===
+      string wantSlots3 = Form1.GetWantSlots(wantTime, (byte) 3); // yyyy-MM-ddTHH:00:00.000Z (то, что ждет сервер!)
+      // ================================================
+      
       int transportType = Form1.needData[Form1.now_car_index].TransportType;
       string encryptedTso = Form1.needData[Form1.now_car_index].EncryptedTso;
+      
       if ((double) Form1.waitAfterValidate > 1.0 && !Form1.sratNaSlot) 
         Thread.Sleep((int) Form1.waitAfterValidate);
+        
       Form1.FastLogger.Log($"Ожидал перед отправкой на регу/перенос {(int) Form1.waitAfterValidate}, отправил запрос");
       if (!Form1.needData[Form1.now_car_index].isCreateReservation)
       {
@@ -5006,7 +5070,42 @@ label_71:
       {
         try
         {
-          bool flag = Form1.ExecuteEditSteps(Form1.needData[Form1.now_car_index].ReservationId, Form1.needData[Form1.now_car_index].FacilityId, Form1.needData[Form1.now_car_index].Email, Form1.needData[Form1.now_car_index].Phone, Form1.needData[Form1.now_car_index].VehicleId, Form1.needData[Form1.now_car_index].RegNumber, Form1.needData[Form1.now_car_index].VehicleType, Form1.needData[Form1.now_car_index].SubType, Form1.needData[Form1.now_car_index].Model, Form1.needData[Form1.now_car_index].Brand, Form1.needData[Form1.now_car_index].IsRF, Form1.needData[Form1.now_car_index].Status, Form1.needData[Form1.now_car_index].ScanDocName, Form1.needData[Form1.now_car_index].ScanDocPath, Form1.needData[Form1.now_car_index].ScanDocSize, Form1.needData[Form1.now_car_index].ScanDocCreatedAt, Form1.needData[Form1.now_car_index].TypeOfTransportation, Form1.needData[Form1.now_car_index].LoadCapacity, Form1.needData[Form1.now_car_index].LastName, Form1.needData[Form1.now_car_index].FirstName, Form1.needData[Form1.now_car_index].MiddleName, Form1.needData[Form1.now_car_index].License, Form1.needData[Form1.now_car_index].CountryId, wantSlots2, int32, Form1.needData[Form1.now_car_index].TransportType, Form1.needData[Form1.now_car_index].ModeType, Form1.needData[Form1.now_car_index].IsTso, Form1.needData[Form1.now_car_index].EncryptedTso, Form1.sc_token_save, wantSlots1, Form1.needData[Form1.now_car_index].licenseDateEnd, Form1.needData[Form1.now_car_index].SubTypeId, Form1.needData[Form1.now_car_index].VehicleTypeId);
+          bool flag = Form1.ExecuteEditSteps(
+            Form1.needData[Form1.now_car_index].ReservationId, 
+            Form1.needData[Form1.now_car_index].FacilityId, 
+            Form1.needData[Form1.now_car_index].Email, 
+            Form1.needData[Form1.now_car_index].Phone, 
+            Form1.needData[Form1.now_car_index].VehicleId, 
+            Form1.needData[Form1.now_car_index].RegNumber, 
+            Form1.needData[Form1.now_car_index].VehicleType, 
+            Form1.needData[Form1.now_car_index].SubType, 
+            Form1.needData[Form1.now_car_index].Model, 
+            Form1.needData[Form1.now_car_index].Brand, 
+            Form1.needData[Form1.now_car_index].IsRF, 
+            Form1.needData[Form1.now_car_index].Status, 
+            Form1.needData[Form1.now_car_index].ScanDocName, 
+            Form1.needData[Form1.now_car_index].ScanDocPath, 
+            Form1.needData[Form1.now_car_index].ScanDocSize, 
+            Form1.needData[Form1.now_car_index].ScanDocCreatedAt, 
+            Form1.needData[Form1.now_car_index].TypeOfTransportation, 
+            Form1.needData[Form1.now_car_index].LoadCapacity, 
+            Form1.needData[Form1.now_car_index].LastName, 
+            Form1.needData[Form1.now_car_index].FirstName, 
+            Form1.needData[Form1.now_car_index].MiddleName, 
+            Form1.needData[Form1.now_car_index].License, 
+            Form1.needData[Form1.now_car_index].CountryId, 
+            wantSlots2, // <--- ВОЗВРАЩАЕМ ТОЛЬКО ДАТУ (yyyy-MM-dd)
+            int32, 
+            Form1.needData[Form1.now_car_index].TransportType, 
+            Form1.needData[Form1.now_car_index].ModeType, 
+            Form1.needData[Form1.now_car_index].IsTso, 
+            Form1.needData[Form1.now_car_index].EncryptedTso, 
+            Form1.sc_token_save, 
+            wantSlots1, // <--- ЗДЕСЬ ОСТАЕТСЯ ВРЕМЯ (dd.MM.yyyy, HH:00 - HH:00)
+            Form1.needData[Form1.now_car_index].licenseDateEnd, 
+            Form1.needData[Form1.now_car_index].SubTypeId, 
+            Form1.needData[Form1.now_car_index].VehicleTypeId
+          );
           if (flag)
           {
             Program.RuntimeLog("INFO", "Registration", "Submit", $"Registration confirmed; car {Form1.now_car_index + 1} of {Form1.carsCount}.");
@@ -5052,7 +5151,185 @@ label_71:
     }
     Form1.sc_token_save = "";
   }
+  
+    public static string SubmitDraft(
+    string reservationId,
+    string countryId,
+    string facilityId,
+    string arrivalDatePlan,
+    string timeslot,
+    int intervalIndex,
+    int transportType,
+    int modeType,
+    bool isTso,
+    string encryptedTso,
+    string captchaToken)
+  {
+    // Сервер ожидает обертку reservationModel
+    string escapedJson = JsonConvert.SerializeObject((object) new
+    {
+      reservationModel = new 
+      {
+        reservationId = reservationId,
+        countryId = countryId,
+        facilityId = facilityId,
+        arrivalDatePlan = arrivalDatePlan,
+        timeslot = timeslot,
+        intervalIndex = intervalIndex,
+        transportType = transportType,
+        modeType = modeType,
+        isTso = isTso,
+        encryptedTso = encryptedTso,
+        captchaToken = captchaToken
+      }
+    }).Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
 
+    if (Form1.SingleRequestMode)
+    {
+      Program.RuntimeLog("INFO", "Registration", "Submit", "Sending one draft submission request.");
+      string str = Form1.ExecuteSingleJsonPost("https://eopp.epd-portal.ru/reservations-api/v1/SubmitDraft", escapedJson);
+      bool flag = Form1.IsSuccessfulApiResponse(str);
+      if (!flag && string.Equals(str, "403", StringComparison.OrdinalIgnoreCase))
+      {
+        Form1.status_work = "forbidden";
+        Form1.Work = false;
+        Form1.check_time = false;
+        Form1.now_car_index = 0;
+      }
+      Program.RuntimeLog(flag ? "INFO" : "WARN", "Registration", "Submit", flag ? "Draft submission confirmed by API response." : "Draft submission was not confirmed by API response.");
+      return flag.ToString();
+    }
+
+    string script = $@"
+    (function() {{
+        return new Promise(function(resolve) {{
+            var finished = false;
+            var xhrs = [];
+            var url = 'https://eopp.epd-portal.ru/reservations-api/v1/SubmitDraft';
+            var t1, t2, tTimeout;
+            var pendingRequests = 3; 
+            
+            function processResponse(xhr) {{
+                if (finished) return;
+
+                if (xhr.status == 429) {{
+                    var hasPending = xhrs.some(function(x) {{ return x !== xhr && x.readyState < 4; }});
+                    if (hasPending || pendingRequests > xhrs.length) {{ return; }}
+                }}
+
+                if (xhr.status == 502 || xhr.status == 503 || xhr.status == 504) {{
+                    var hasPending = xhrs.some(function(x) {{ return x !== xhr && x.readyState < 4; }});
+                    if (hasPending || pendingRequests > xhrs.length) {{ return; }}
+                }}
+
+            
+
+                finished = true;
+                clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);
+                xhrs.forEach(function(x) {{ if (x !== xhr) try {{ x.abort(); }} catch(e) {{}} }});
+                if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.responseText);
+                else resolve('Error: ' + xhr.status + ': ' + xhr.responseText);
+            }}
+
+            function makeRequest() {{
+                if (finished) return;
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', url, true);
+                xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+                xhr.setRequestHeader('Content-Type', 'application/json');
+                xhr.setRequestHeader('Facilitymode', 'false');
+                xhr.setRequestHeader('User-Local-Time', new Date().toISOString());
+                
+                xhr.onload = function() {{ processResponse(xhr); }};
+                xhr.onerror = function() {{
+                    if (xhrs.every(function(x) {{ return x.readyState === 4 && x.status === 0; }}) && pendingRequests === xhrs.length) {{ 
+                        finished = true; 
+                        clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);
+                        resolve('error'); 
+                    }}
+                }};
+                xhr.onabort = function() {{}};
+                xhrs.push(xhr);
+                try {{ xhr.send('{escapedJson}'); }} catch (e) {{}}
+            }}
+
+            makeRequest();
+            t1 = setTimeout(makeRequest, 1300);
+            t2 = setTimeout(makeRequest, 3500);
+
+            tTimeout = setTimeout(function() {{
+                if (!finished) {{ 
+                    finished = true; 
+                    clearTimeout(t1); clearTimeout(t2);
+                    resolve('Timeout'); 
+                }}
+            }}, 15000);
+        }});
+    }})();
+    ";
+
+    Program.RuntimeLog("INFO", "Registration", "Submit", "Sending the draft submission cascade (up to three requests).");
+
+    for (int attempt = 1; attempt <= 3; attempt++)
+    {
+        try
+        {
+          object obj = Form1.EvalJS(script);
+          if (obj != null)
+          {
+            string str1 = obj.ToString();
+            if (str1 == "Timeout")
+            {
+              Program.RuntimeLog("WARN", "Registration", "Submit", "Draft submission timed out after 15s; no request completed.");
+              Form1.FastLogger.Log("Рега неудача: Таймаут 15 сек (все запросы зависли или вернули 422). Может быть секретка!!!!!");
+              return "Timeout";
+            }
+
+            if (str1.Contains("ServiceBusy") || str1.Contains("49002"))
+            {
+                Program.RuntimeLog("WARN", "Registration", "Submit", $"Сервер занят (ServiceBusy). Попытка {attempt}/3. Ждем 1.5 сек...");
+                Thread.Sleep(1500);
+                continue;
+            }
+
+            string str2 = str1.Contains("IsSuccess: True").ToString();
+            Program.RuntimeLog(str2 == "True" ? "INFO" : "WARN", "Registration", "Submit", str2 == "True" ? "Draft submission confirmed by API response." : "Draft submission was not confirmed by API response.");
+            
+            if (str2 == "False")
+            {
+              if (str1.Contains("HTTP 403:") || str1.Contains("Error: 403:"))
+              {
+                Form1.FastLogger.Log($" Рега неудача ФОРБИДЕН : {str1}\n");
+                Form1.status_work = "forbidden";
+                Form1.Work = false;
+                Form1.check_time = false;
+                Form1.now_car_index = 0;
+              }
+              else if (str1.Contains("Error: 502:") || str1.Contains("Error: 503:") || str1.Contains("Error: 504:"))
+                Form1.FastLogger.Log($" Рега неудача (серверная ошибка) : {str1}\n");
+              else
+                Form1.FastLogger.Log(" Рега неудача : " + str1);
+            }
+            
+            return str2; 
+          }
+          
+          Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission returned no response.");
+          Form1.FastLogger.Log("Submit draft ERROR");
+          return "Error";
+        }
+        catch (Exception ex)
+        {
+          Program.RuntimeLog("ERROR", "Registration", "Submit", "Draft submission script failed.", ex);
+          System.Console.WriteLine("Error executing script: " + ex.Message);
+          return "Error";
+        }
+    }
+    
+    Program.RuntimeLog("ERROR", "Registration", "Submit", "Server is busy after 3 attempts. Giving up.");
+    return "False";
+  }
+  
   internal static Bitmap[] GetCapthaImages(string content)
   {
     // Проверка: если ответ пустой или не начинается с фигурной скобки (не JSON)
@@ -5105,18 +5382,23 @@ label_71:
     string timeslotData,
     string encryptedTso = null)
   {
-    string escapedJson = JsonConvert.SerializeObject((object) new
-    {
-      captchaToken = captchaToken,
-      answer = answer,
-      payload = new
+       string escapedJson = JsonConvert.SerializeObject((object) new
       {
-        reservationId = reservationId,
-        facilityId = facilityId,
-        timeslotData = timeslotData,
-        encryptedTso = encryptedTso
-      }
-    }).Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
+        reservationModel = new // <--- ДОБАВЛЕНА ОБЕРТКА
+        {
+          reservationId = reservationId,
+          countryId = countryId,
+          facilityId = facilityId,
+          arrivalDatePlan = arrivalDatePlan,
+          timeslot = timeslot,
+          intervalIndex = intervalIndex,
+          transportType = transportType,
+          modeType = modeType,
+          isTso = isTso,
+          encryptedTso = encryptedTso,
+          captchaToken = captchaToken
+        }
+      }).Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("'", "\\'").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
     if (Form1.SingleRequestMode)
       return Form1.ExecuteSingleJsonPost("https://eopp.epd-portal.ru/reservations-api/v1/captcha-validate", escapedJson);
     string script = $"\r\n(function() {{\r\n    return new Promise(function(resolve) {{\r\n        var finished = false;\r\n        var xhrs = [];\r\n        var url = 'https://eopp.epd-portal.ru/reservations-api/v1/captcha-validate';\r\n        var t1, t2, tTimeout;\r\n        \r\n        function processResponse(xhr) {{\r\n            if (finished) return;\r\n\r\n            // СПЕЦИАЛЬНАЯ ЛОГИКА 429: Игнорируем, если есть хоть один другой ожидающий запрос\r\n            if (xhr.status == 429) {{\r\n                var hasPending = xhrs.some(function(x) {{ \r\n                    return x !== xhr && x.readyState < 4; \r\n                }});\r\n                if (hasPending) {{\r\n                    return; \r\n                }}\r\n            }}\r\n\r\n            finished = true;\r\n            clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);\r\n            xhrs.forEach(function(x) {{ if (x !== xhr) try {{ x.abort(); }} catch(e) {{}} }});\r\n            if (xhr.status >= 200 && xhr.status < 410) resolve(xhr.responseText);\r\n            else resolve('HTTP ' + xhr.status);\r\n        }}\r\n\r\n        function makeRequest() {{\r\n            if (finished) return;\r\n            var xhr = new XMLHttpRequest();\r\n            xhr.open('POST', url, true);\r\n            xhr.setRequestHeader('Content-Type', 'application/json');\r\n            xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');\r\n            xhr.setRequestHeader('Accept-Language', 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7');\r\n            \r\n            xhr.onload = function() {{ processResponse(xhr); }};\r\n            xhr.onerror = function() {{\r\n                if (xhrs.every(function(x) {{ return x.readyState === 4 && x.status === 0; }})) {{ \r\n                    finished = true; \r\n                    clearTimeout(t1); clearTimeout(t2); clearTimeout(tTimeout);\r\n                    resolve('error'); \r\n                }}\r\n            }};\r\n            xhr.onabort = function() {{}};\r\n            xhrs.push(xhr);\r\n            try {{ xhr.send('{escapedJson}'); }} catch (e) {{}}\r\n        }}\r\n\r\n        makeRequest();\r\n        t1 = setTimeout(makeRequest, 1600);\r\n        t2 = setTimeout(makeRequest, 4000);\r\n\r\n        tTimeout = setTimeout(function() {{\r\n            if (!finished) {{ \r\n                finished = true; \r\n                clearTimeout(t1); clearTimeout(t2);\r\n                xhrs.forEach(function(x) {{ try {{ x.abort(); }} catch(e) {{}} }}); \r\n                resolve('Timeout'); \r\n            }}\r\n        }}, 15000);\r\n    }});\r\n}})();\r\n";
@@ -9227,9 +9509,10 @@ private static InferenceSession CreateSession(string modelPath, string modelPath
 
 internal class IconLocatorEngine : IDisposable
 {
-  private const 
-  #nullable disable
-  string OnnxModelPath = "i0406.onnx";
+  private const
+#nullable disable
+    string OnnxModelPath = "i0406.onnx";
+
   private const string PythonDir = "python_embedded";
   private const int ImgSize = 384;
   private const int HeatmapSize = 128 /*0x80*/;
@@ -9242,18 +9525,21 @@ internal class IconLocatorEngine : IDisposable
   private const int TaskHeight = 120;
   private const int SepHeight = 5;
   private const int TotalHeight = 395;
+
   private static readonly float[] Mean = new float[3]
   {
     0.485f,
     0.456f,
     0.406f
   };
+
   private static readonly float[] Std = new float[3]
   {
     0.229f,
     0.224f,
     0.225f
   };
+
   private static readonly Color[] VisColors = new Color[5]
   {
     Color.Red,
@@ -9262,22 +9548,28 @@ internal class IconLocatorEngine : IDisposable
     Color.Yellow,
     Color.Magenta
   };
-  private static 
-  #nullable enable
-  InferenceSession? _session;
-  private static readonly 
-  #nullable disable
-  object _lock = new object();
+
+  private static
+#nullable enable
+    InferenceSession? _session;
+
+  private static readonly
+#nullable disable
+    object _lock = new object();
+
   private static bool _isInitialized;
   private static bool _isWarmedUp;
   private bool _disposed;
   private static bool _pythonInitialized;
-  private static 
-  #nullable enable
-  PyObject? _preprocessModule;
-  private static readonly 
-  #nullable disable
-  object _pyCacheLock = new object();
+
+  private static
+#nullable enable
+    PyObject? _preprocessModule;
+
+  private static readonly
+#nullable disable
+    object _pyCacheLock = new object();
+
   public static bool EnableDiagnostics = false;
   private static string _debugDir = "debug_output";
   private static readonly string _pythonExe = Path.Combine(AppContext.BaseDirectory, "python_embedded", "python.exe");
@@ -9305,7 +9597,8 @@ internal class IconLocatorEngine : IDisposable
       using (MD5 md5 = MD5.Create())
       {
         using (FileStream fileStream = File.OpenRead(filePath))
-          return BitConverter.ToString(((HashAlgorithm) md5).ComputeHash((Stream) fileStream)).Replace("-", "").ToLowerInvariant();
+          return BitConverter.ToString(((HashAlgorithm)md5).ComputeHash((Stream)fileStream)).Replace("-", "")
+            .ToLowerInvariant();
       }
     }
     catch (Exception ex)
@@ -9323,14 +9616,16 @@ internal class IconLocatorEngine : IDisposable
       if (IconLocatorEngine._isInitialized)
         return;
       if (IconLocatorEngine.EnableDiagnostics)
-        Program.RuntimeLog("DEBUG", "Captcha.IconLocator", nameof (Initialize), "Detailed model diagnostics enabled.");
+        Program.RuntimeLog("DEBUG", "Captcha.IconLocator", nameof(Initialize), "Detailed model diagnostics enabled.");
       IconLocatorEngine.Log("\uD83D\uDE80 Starting initialization...");
       if (!IconLocatorEngine._pythonInitialized)
       {
         IconLocatorEngine.InitializePython();
         IconLocatorEngine._pythonInitialized = true;
       }
-      IconLocatorEngine.Log($"\uD83D\uDCE6 C# ONNX Runtime version: {typeof (InferenceSession).Assembly.GetName().Version}");
+
+      IconLocatorEngine.Log(
+        $"\uD83D\uDCE6 C# ONNX Runtime version: {typeof(InferenceSession).Assembly.GetName().Version}");
       string filePath = Path.Combine(AppContext.BaseDirectory, "i0406.onnx");
       IconLocatorEngine.Log("\uD83D\uDCC1 Model path: " + filePath);
       IconLocatorEngine.Log($"\uD83D\uDCCF Model exists: {File.Exists(filePath)}");
@@ -9339,14 +9634,19 @@ internal class IconLocatorEngine : IDisposable
         IconLocatorEngine.Log($"\uD83D\uDCCF Model size: {new FileInfo(filePath).Length:N0} bytes");
         IconLocatorEngine.Log("\uD83D\uDD10 Model MD5: " + IconLocatorEngine.ComputeMD5(filePath));
       }
+
       Stopwatch stopwatch = Stopwatch.StartNew();
       IconLocatorEngine._session = IconLocatorEngine.CreateSession("i0406.onnx", useDml);
-      IconLocatorEngine.Log("\uD83D\uDCCB Session input names: " + string.Join(", ", (IEnumerable<string>) IconLocatorEngine._session.InputNames));
-      foreach (KeyValuePair<string, NodeMetadata> keyValuePair in (IEnumerable<KeyValuePair<string, NodeMetadata>>) IconLocatorEngine._session.InputMetadata)
-        IconLocatorEngine.Log($"   Input '{keyValuePair.Key}': shape=[{string.Join<int>(",", (IEnumerable<int>) keyValuePair.Value.Dimensions)}]");
+      IconLocatorEngine.Log("\uD83D\uDCCB Session input names: " +
+                            string.Join(", ", (IEnumerable<string>)IconLocatorEngine._session.InputNames));
+      foreach (KeyValuePair<string, NodeMetadata> keyValuePair in (IEnumerable<KeyValuePair<string, NodeMetadata>>)
+               IconLocatorEngine._session.InputMetadata)
+        IconLocatorEngine.Log(
+          $"   Input '{keyValuePair.Key}': shape=[{string.Join<int>(",", (IEnumerable<int>)keyValuePair.Value.Dimensions)}]");
       stopwatch.Stop();
       IconLocatorEngine._isInitialized = true;
-      IconLocatorEngine.Log($"\uD83D\uDE80 IconLocatorEngine initialized in {stopwatch.ElapsedMilliseconds}ms (DML: {useDml})");
+      IconLocatorEngine.Log(
+        $"\uD83D\uDE80 IconLocatorEngine initialized in {stopwatch.ElapsedMilliseconds}ms (DML: {useDml})");
       IconLocatorEngine.FlushLog();
     }
   }
@@ -9357,16 +9657,19 @@ internal class IconLocatorEngine : IDisposable
     string s1 = Path.Combine(baseDirectory, "python_embedded");
     IconLocatorEngine.Log("\uD83D\uDCC2 App dir: " + baseDirectory);
     IconLocatorEngine.Log("\uD83D\uDCC2 Python dir: " + s1);
-    string str = Directory.Exists(s1) ? ((IEnumerable<string>) Directory.GetFiles(s1, "python3*.dll")).FirstOrDefault<string>((Func<string, bool>) (f => Path.GetFileName(f) != "python3.dll")) : throw new DirectoryNotFoundException("❌ Python dir not found: " + s1);
+    string str = Directory.Exists(s1)
+      ? ((IEnumerable<string>)Directory.GetFiles(s1, "python3*.dll")).FirstOrDefault<string>(
+        (Func<string, bool>)(f => Path.GetFileName(f) != "python3.dll"))
+      : throw new DirectoryNotFoundException("❌ Python dir not found: " + s1);
     if (str == null)
       throw new FileNotFoundException("❌ python3X.dll not found in " + s1);
     IconLocatorEngine.Log("✅ Found Python DLL: " + Path.GetFileName(str));
-    string s2 = ((IEnumerable<string>) Directory.GetFiles(s1, "python3*.zip")).FirstOrDefault<string>();
+    string s2 = ((IEnumerable<string>)Directory.GetFiles(s1, "python3*.zip")).FirstOrDefault<string>();
     if (s2 != null)
       IconLocatorEngine.Log("✅ Found stdlib zip: " + Path.GetFileName(s2));
     foreach (string file in Directory.GetFiles(s1, "python3*._pth"))
     {
-      List<string> list = ((IEnumerable<string>) File.ReadAllLines(file)).ToList<string>();
+      List<string> list = ((IEnumerable<string>)File.ReadAllLines(file)).ToList<string>();
       bool flag = false;
       for (int index = 0; index < list.Count; ++index)
       {
@@ -9376,10 +9679,12 @@ internal class IconLocatorEngine : IDisposable
           flag = true;
         }
       }
+
       if (flag)
-        File.WriteAllLines(file, (IEnumerable<string>) list);
+        File.WriteAllLines(file, (IEnumerable<string>)list);
       IconLocatorEngine.Log("✅ Updated " + Path.GetFileName(file));
     }
+
     Environment.SetEnvironmentVariable("PYTHONHOME", s1);
     Python.Runtime.Runtime.PythonDLL = str;
     try
@@ -9391,6 +9696,7 @@ internal class IconLocatorEngine : IDisposable
     {
       throw new Exception($"❌ PythonEngine.Initialize() failed: {ex.Message}\nDLL: {str}");
     }
+
     using (Py.GIL())
     {
       using (PyObject pyObject = PyModule.Import("sys"))
@@ -9398,19 +9704,19 @@ internal class IconLocatorEngine : IDisposable
         using (PyObject attr1 = pyObject.GetAttr("path"))
         {
           attr1.InvokeMethod("clear");
-          attr1.InvokeMethod("append", (PyObject) new PyString(baseDirectory));
-          attr1.InvokeMethod("append", (PyObject) new PyString(s1));
+          attr1.InvokeMethod("append", (PyObject)new PyString(baseDirectory));
+          attr1.InvokeMethod("append", (PyObject)new PyString(s1));
           if (s2 != null)
-            attr1.InvokeMethod("append", (PyObject) new PyString(s2));
+            attr1.InvokeMethod("append", (PyObject)new PyString(s2));
           string s3 = Path.Combine(s1, "Lib");
           if (Directory.Exists(s3))
-            attr1.InvokeMethod("append", (PyObject) new PyString(s3));
+            attr1.InvokeMethod("append", (PyObject)new PyString(s3));
           string s4 = Path.Combine(s1, "Lib", "site-packages");
           if (Directory.Exists(s4))
-            attr1.InvokeMethod("append", (PyObject) new PyString(s4));
+            attr1.InvokeMethod("append", (PyObject)new PyString(s4));
           string s5 = Path.Combine(s1, "DLLs");
           if (Directory.Exists(s5))
-            attr1.InvokeMethod("append", (PyObject) new PyString(s5));
+            attr1.InvokeMethod("append", (PyObject)new PyString(s5));
           using (PyObject attr2 = pyObject.GetAttr("version"))
           {
             IconLocatorEngine.Log($"\uD83D\uDC0D Python version: {attr2}");
@@ -9434,6 +9740,7 @@ internal class IconLocatorEngine : IDisposable
                 throw new Exception(message);
               }
             }
+
             try
             {
               IconLocatorEngine._preprocessModule = PyModule.Import("preprocess");
@@ -9451,12 +9758,12 @@ internal class IconLocatorEngine : IDisposable
 
   public static Task InitializeAsync(bool useDml = false)
   {
-    return Task.Run((Action) (() => IconLocatorEngine.Initialize(useDml)));
+    return Task.Run((Action)(() => IconLocatorEngine.Initialize(useDml)));
   }
 
   public static Task EnsureWarmedUpAsync()
   {
-    return Task.Run((Action) (() =>
+    return Task.Run((Action)(() =>
     {
       try
       {
@@ -9484,7 +9791,8 @@ internal class IconLocatorEngine : IDisposable
       {
         Program.RuntimeLog("WARN", "Captcha.Icons", "Fallback", "Could not dispose the DirectML session cleanly.", ex);
       }
-      IconLocatorEngine._session = (InferenceSession) null;
+
+      IconLocatorEngine._session = (InferenceSession)null;
       IconLocatorEngine._isWarmedUp = false;
       IconLocatorEngine._session = IconLocatorEngine.CreateSession("i0406.onnx", false);
       IconLocatorEngine._isInitialized = true;
@@ -9499,15 +9807,17 @@ internal class IconLocatorEngine : IDisposable
   {
     try
     {
-      return session.Run((IReadOnlyCollection<NamedOnnxValue>) inputs);
+      return session.Run((IReadOnlyCollection<NamedOnnxValue>)inputs);
     }
     catch (Exception ex)
     {
       bool flag = IconLocatorEngine._session != session;
       if (!IconLocatorEngine.SwitchToCpu("inference failed") && !flag)
         throw;
-      Program.RuntimeLog("WARN", "Captcha.Icons", "Fallback", "Inference failed on DirectML; retrying the same batch on the current session.", ex);
-      return (IconLocatorEngine._session ?? IconLocatorEngine.GetSession()).Run((IReadOnlyCollection<NamedOnnxValue>) inputs);
+      Program.RuntimeLog("WARN", "Captcha.Icons", "Fallback",
+        "Inference failed on DirectML; retrying the same batch on the current session.", ex);
+      return (IconLocatorEngine._session ?? IconLocatorEngine.GetSession()).Run(
+        (IReadOnlyCollection<NamedOnnxValue>)inputs);
     }
   }
 
@@ -9518,7 +9828,7 @@ internal class IconLocatorEngine : IDisposable
     string fullPath = Path.Combine(AppContext.BaseDirectory, modelPath);
     if (!File.Exists(fullPath))
       throw new FileNotFoundException("❌ Модель не найдена: " + fullPath);
-    Func<SessionOptions> func = (Func<SessionOptions>) (() => new SessionOptions()
+    Func<SessionOptions> func = (Func<SessionOptions>)(() => new SessionOptions()
     {
       GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
       ExecutionMode = ExecutionMode.ORT_PARALLEL,
@@ -9533,15 +9843,18 @@ internal class IconLocatorEngine : IDisposable
       {
         SessionOptions dmlOptions = func();
         dmlOptions.AppendExecutionProvider_DML();
-        using (CancellationTokenSource cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(10.0)))
+        using (CancellationTokenSource cancellationTokenSource =
+               new CancellationTokenSource(TimeSpan.FromSeconds(10.0)))
         {
-          Task<InferenceSession> task = Task.Run<InferenceSession>((Func<InferenceSession>) (() => new InferenceSession(fullPath, dmlOptions)), cancellationTokenSource.Token);
-          if (((Task) task).Wait(TimeSpan.FromSeconds(10.0)))
+          Task<InferenceSession> task = Task.Run<InferenceSession>(
+            (Func<InferenceSession>)(() => new InferenceSession(fullPath, dmlOptions)), cancellationTokenSource.Token);
+          if (((Task)task).Wait(TimeSpan.FromSeconds(10.0)))
           {
             IconLocatorEngine.Log("✅ IconLocator: DirectML provider active");
             IconLocatorEngine._usingDml = true;
             return task.Result;
           }
+
           IconLocatorEngine.Log("⚠️ IconLocator: DML timeout, falling back to CPU");
         }
       }
@@ -9550,6 +9863,7 @@ internal class IconLocatorEngine : IDisposable
         IconLocatorEngine.Log($"⚠️ IconLocator: DML error: {ex.Message}, using CPU");
       }
     }
+
     IconLocatorEngine._usingDml = false;
     return new InferenceSession(fullPath, func());
   }
@@ -9578,16 +9892,18 @@ internal class IconLocatorEngine : IDisposable
     if (bmp.PixelFormat != PixelFormat.Format32bppArgb && bmp.PixelFormat != PixelFormat.Format32bppPArgb)
     {
       bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-      using (Graphics graphics = Graphics.FromImage((Image) bitmap))
+      using (Graphics graphics = Graphics.FromImage((Image)bitmap))
       {
-        graphics.DrawImage((Image) bmp, 0, 0);
+        graphics.DrawImage((Image)bmp, 0, 0);
         flag = true;
       }
     }
+
     try
     {
       Rectangle rect = new Rectangle(0, 0, width, height);
-      System.Drawing.Imaging.BitmapData bitmapdata = bitmap.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+      System.Drawing.Imaging.BitmapData bitmapdata =
+        bitmap.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
       try
       {
         int num1 = Math.Abs(bitmapdata.Stride);
@@ -9601,6 +9917,7 @@ internal class IconLocatorEngine : IDisposable
           for (int index = 0; index < height; ++index)
             Marshal.Copy(IntPtr.Add(bitmapdata.Scan0, index * num1), destination, index * length, length);
         }
+
         for (int index = 0; index < destination.Length; index += 4)
         {
           byte num2 = destination[index];
@@ -9612,6 +9929,7 @@ internal class IconLocatorEngine : IDisposable
           destination[index + 2] = num2;
           destination[index + 3] = num5;
         }
+
         return destination;
       }
       finally
@@ -9628,11 +9946,11 @@ internal class IconLocatorEngine : IDisposable
 
   private static PyObject GetPreprocessModule()
   {
-    if (IconLocatorEngine._preprocessModule != (PyObject) null)
+    if (IconLocatorEngine._preprocessModule != (PyObject)null)
       return IconLocatorEngine._preprocessModule;
     lock (IconLocatorEngine._pyCacheLock)
     {
-      if (IconLocatorEngine._preprocessModule != (PyObject) null)
+      if (IconLocatorEngine._preprocessModule != (PyObject)null)
         return IconLocatorEngine._preprocessModule;
       IconLocatorEngine._preprocessModule = PyModule.Import("preprocess");
       return IconLocatorEngine._preprocessModule;
@@ -9641,22 +9959,26 @@ internal class IconLocatorEngine : IDisposable
 
   private static (string imgName, string iconsName) IdentifyInputNames(InferenceSession session)
   {
-    string str1 = (string) null;
-    string str2 = (string) null;
-    foreach (string inputName in (IEnumerable<string>) session.InputNames)
+    string str1 = (string)null;
+    string str2 = (string)null;
+    foreach (string inputName in (IEnumerable<string>)session.InputNames)
     {
       int[] dimensions = session.InputMetadata[inputName].Dimensions;
-      if (dimensions.Length == 4 && (dimensions[2] == 384 && dimensions[3] == 384 || dimensions[2] == -1 && dimensions[3] == -1))
+      if (dimensions.Length == 4 &&
+          (dimensions[2] == 384 && dimensions[3] == 384 || dimensions[2] == -1 && dimensions[3] == -1))
         str1 = inputName;
-      else if (dimensions.Length == 5 && (dimensions[1] == 5 && dimensions[3] == 224 /*0xE0*/ || dimensions[1] == -1 && dimensions[3] == -1))
+      else if (dimensions.Length == 5 && (dimensions[1] == 5 && dimensions[3] == 224 /*0xE0*/ ||
+                                          dimensions[1] == -1 && dimensions[3] == -1))
         str2 = inputName;
     }
+
     if (str1 == null || str2 == null)
     {
       IconLocatorEngine.Log("⚠️ Could not identify inputs by shape, using fallback order");
       str1 = session.InputNames[0];
       str2 = session.InputNames.Count > 1 ? session.InputNames[1] : session.InputNames[0];
     }
+
     return (str1, str2);
   }
 
@@ -9666,6 +9988,7 @@ internal class IconLocatorEngine : IDisposable
       return;
     Directory.CreateDirectory(IconLocatorEngine._tempWorkDir);
   }
+
 
 private static (float[] imgTensor, float[] iconsTensor, double scale, int padX, int padY) PreprocessWithPython(Bitmap quesBitmap, Bitmap iconsStripBitmap)
 {
@@ -9881,6 +10204,7 @@ private static (float[] imgTensor, float[] iconsTensor, double scale, int padX, 
       IconLocatorEngine._isWarmedUp = false;
     }
   }
+  
 }
 
 
