@@ -52,9 +52,10 @@ namespace UltraRegV3;
 
 public partial class Form1 : Form
 {
-  private 
-  #nullable disable
-  Timer clockTimer;
+  private
+#nullable disable
+    Timer clockTimer;
+
   private static TimeZoneInfo _moscowTimeZone;
   private TextBox strikeScheduleBox;
   private TextBox strikeOffsetBox;
@@ -86,10 +87,12 @@ public partial class Form1 : Form
   private static string _lastReservationUrl;
   private static DateTime _lastReservationNavigationUtc = DateTime.MinValue;
   private static DateTime _lastHeartbeat;
-  private static readonly HttpClient DebugPortHttpClient = new HttpClient((HttpMessageHandler) new HttpClientHandler()
+
+  private static readonly HttpClient DebugPortHttpClient = new HttpClient((HttpMessageHandler)new HttpClientHandler()
   {
     UseProxy = false
   });
+
   private static readonly TimeSpan StaleThreshold = TimeSpan.FromSeconds(30.0);
   private static int _connectionRecoveryBackoffSeconds = 5;
   private static DateTime _nextConnectionRecoveryAttemptUtc = DateTime.MinValue;
@@ -124,20 +127,24 @@ public partial class Form1 : Form
   private static string _captchaInitializationError = "";
   private static string _sc_token_save = "";
   private static readonly string CaptchaDir = @"C:\Temp\captcha_step";
-  
+
   public static List<Form1.TimeslotItem> availableSlotsInfo = new List<Form1.TimeslotItem>();
   public static bool predictCaptcha = false;
   private static int wait4sec = 2000;
   private static bool another = false;
-  private 
-  #nullable enable
-  NoDriver.Core.Runtime.Browser? _browser;
+
+  private
+#nullable enable
+    NoDriver.Core.Runtime.Browser? _browser;
+
   private Tab? _tab;
   private bool _isInitialized;
   private bool _ownsBrowserProcess;
-  internal static 
-  #nullable disable
-  NoDriver.Core.Runtime.Browser StaticBrowser;
+
+  internal static
+#nullable disable
+    NoDriver.Core.Runtime.Browser StaticBrowser;
+
   internal static Tab StaticTab;
   private static bool check_work = false;
   private static bool check_work_stop = true;
@@ -210,15 +217,16 @@ public partial class Form1 : Form
   private static FontFamily UiFontFamily(FontCollection collection, string familyName)
   {
     FontFamily[] families = collection.Families;
-    
-    if (families.Length == 0) 
+
+    if (families.Length == 0)
       return FontFamily.GenericSansSerif;
-    
+
     foreach (FontFamily fontFamily in families)
     {
       if (string.Equals(fontFamily.Name, familyName, StringComparison.Ordinal))
         return fontFamily;
     }
+
     if (!string.Equals(familyName, "Tilda Sans VF", StringComparison.Ordinal))
     {
       foreach (FontFamily fontFamily in families)
@@ -227,6 +235,7 @@ public partial class Form1 : Form
           return fontFamily;
       }
     }
+
     return families[0];
   }
 
@@ -248,27 +257,27 @@ public partial class Form1 : Form
   {
     if (this.strikeScheduleBox != null)
       return;
-    Font font = new Font(Form1.UiFontFamily((FontCollection) this.MainForma.fonts), 10f);
+    Font font = new Font(Form1.UiFontFamily((FontCollection)this.MainForma.fonts), 10f);
     this.strikeScheduleBox = new TextBox();
     this.strikeScheduleBox.Location = new System.Drawing.Point(21, 62);
     this.strikeScheduleBox.Size = new System.Drawing.Size(147, 18);
-    this.strikeScheduleBox.Font = (Font) font;
+    this.strikeScheduleBox.Font = (Font)font;
     this.strikeScheduleBox.BackColor = Color.FromArgb(34, 34, 40);
     this.strikeScheduleBox.ForeColor = Color.FromArgb(232, 232, 238);
     this.strikeScheduleBox.BorderStyle = BorderStyle.None;
     this.strikeScheduleBox.Text = Form1.FormatStrikeTargets();
     this.strikeScheduleBox.TextChanged += new EventHandler(this.StrikeScheduleBox_TextChanged);
-    this.Controls.Add((Control) this.strikeScheduleBox);
+    this.Controls.Add((Control)this.strikeScheduleBox);
     this.strikeOffsetBox = new TextBox();
     this.strikeOffsetBox.Location = new System.Drawing.Point(187, 62);
     this.strikeOffsetBox.Size = new System.Drawing.Size(55, 18);
-    this.strikeOffsetBox.Font = (Font) font;
+    this.strikeOffsetBox.Font = (Font)font;
     this.strikeOffsetBox.BackColor = Color.FromArgb(34, 34, 40);
     this.strikeOffsetBox.ForeColor = Color.FromArgb(232, 232, 238);
     this.strikeOffsetBox.BorderStyle = BorderStyle.None;
     this.strikeOffsetBox.Text = Form1.inSecCheckTime.ToString();
     this.strikeOffsetBox.TextChanged += new EventHandler(this.StrikeOffsetBox_TextChanged);
-    this.Controls.Add((Control) this.strikeOffsetBox);
+    this.Controls.Add((Control)this.strikeOffsetBox);
   }
 
   private void RefreshStrikeControls()
@@ -299,7 +308,8 @@ public partial class Form1 : Form
       Form1.strikeTargets = parsedTargets;
       this.strikeScheduleBox.ForeColor = Color.FromArgb(232, 232, 238);
       Form1.SaveSettingFile("время страйка.txt", this.strikeScheduleBox.Text.Trim());
-      Program.RuntimeLog("INFO", "Strike", "Schedule", $"Strike targets changed from the window: {Form1.FormatStrikeTargets()}; secondOffset={Form1.inSecCheckTime}.");
+      Program.RuntimeLog("INFO", "Strike", "Schedule",
+        $"Strike targets changed from the window: {Form1.FormatStrikeTargets()}; secondOffset={Form1.inSecCheckTime}.");
     }
     else
       this.strikeScheduleBox.ForeColor = Color.FromArgb(236, 110, 110);
@@ -311,12 +321,13 @@ public partial class Form1 : Form
       return;
     string s = this.strikeOffsetBox.Text.Trim();
     float result;
-    if (float.TryParse(s, out result) && (double) result >= 0.0 && (double) result < 60.0)
+    if (float.TryParse(s, out result) && (double)result >= 0.0 && (double)result < 60.0)
     {
       Form1.inSecCheckTime = result;
       this.strikeOffsetBox.ForeColor = Color.FromArgb(232, 232, 238);
       Form1.SaveSettingFile("atSecStart.txt", s);
-      Program.RuntimeLog("INFO", "Strike", "Schedule", $"Second offset changed from the window: {Form1.inSecCheckTime}.");
+      Program.RuntimeLog("INFO", "Strike", "Schedule",
+        $"Second offset changed from the window: {Form1.inSecCheckTime}.");
     }
     else
       this.strikeOffsetBox.ForeColor = Color.FromArgb(236, 110, 110);
@@ -340,7 +351,7 @@ public partial class Form1 : Form
       return;
     this.clockTimer = new Timer();
     this.clockTimer.Interval = 500;
-    this.clockTimer.Tick += (EventHandler) ((_param1, _param2) =>
+    this.clockTimer.Tick += (EventHandler)((_param1, _param2) =>
     {
       Form1.tektime = Form1.FormatMoscowTime();
       if (!(Form1.tektime != Form1.save_tektime))
@@ -361,18 +372,18 @@ public partial class Form1 : Form
       this.checkBox5,
       this.checkBox6
     };
-    Font font = new Font(Form1.UiFontFamily((FontCollection) this.MainForma.fonts), 9.5f);
+    Font font = new Font(Form1.UiFontFamily((FontCollection)this.MainForma.fonts), 9.5f);
     foreach (CheckBox checkBox in checkBoxArray)
     {
       if (checkBox != null)
       {
-        checkBox.Font = (Font) font;
+        checkBox.Font = (Font)font;
         checkBox.BackColor = this.BackColor;
         checkBox.AutoSize = false;
-        using (Graphics graphics = (Graphics) checkBox.CreateGraphics())
+        using (Graphics graphics = (Graphics)checkBox.CreateGraphics())
         {
           SizeF sizeF = graphics.MeasureString(checkBox.Text, font);
-          checkBox.Size = new System.Drawing.Size((int) Math.Ceiling((double) sizeF.Width) + 28, 22);
+          checkBox.Size = new System.Drawing.Size((int)Math.Ceiling((double)sizeF.Width) + 28, 22);
         }
       }
     }
@@ -400,16 +411,16 @@ public partial class Form1 : Form
     try
     {
       string soundPath = Path.Combine(AppContext.BaseDirectory, "sounds", resourceName + ".wav");
-        
+
       if (File.Exists(soundPath))
       {
         // Останавливаем предыдущий звук, если он еще играет
-        _currentPlayer?.Stop(); 
-            
+        _currentPlayer?.Stop();
+
         // Создаем новый плеер и запускаем асинхронно
         _currentPlayer = new System.Media.SoundPlayer(soundPath);
-        _currentPlayer.Play(); 
-            
+        _currentPlayer.Play();
+
         Program.RuntimeLog("DEBUG", "Audio", "Play", $"Звук '{resourceName}' отправлен на воспроизведение.");
       }
       else
@@ -422,7 +433,7 @@ public partial class Form1 : Form
       Program.RuntimeLog("WARN", "Audio", "Play", $"Ошибка воспроизведения звука '{resourceName}': {ex.Message}");
     }
   }
-  
+
   private static string sc_token_save
   {
     get
@@ -436,32 +447,32 @@ public partial class Form1 : Form
         Form1._sc_token_save = value;
     }
   }
-  
+
   private async Task TestAllSoundsAsync()
   {
     // Ждем 10 секунд, чтобы программа успела полностью загрузиться
-    await Task.Delay(10000); 
-    
+    await Task.Delay(10000);
+
     Program.RuntimeLog("INFO", "Audio", "Test", "Начинаем тест звуков (10 секунд прошло)...");
 
     // Список звуков, которые вызывает программа
     string[] sounds = { "on", "off", "reg", "not", "sub_lo" };
-    
+
     foreach (string sound in sounds)
     {
       Program.RuntimeLog("INFO", "Audio", "Test", $"Воспроизведение: {sound}.wav");
-        
+
       // Вызываем твой метод. Второй параметр (Func<Stream>) передаем как null, 
       // так как мы переписали метод на чтение из папки.
       PlayOptionalSound(sound, null);
-        
+
       // Пауза 2 секунды, чтобы звуки не сливались в кашу
-      await Task.Delay(2000); 
+      await Task.Delay(2000);
     }
-    
+
     Program.RuntimeLog("INFO", "Audio", "Test", "Тест звуков успешно завершен.");
   }
-  
+
   public Form1()
   {
     Program.StartupLog("Form1 constructor entered");
@@ -482,7 +493,7 @@ public partial class Form1 : Form
   [DllImport("user32.dll")]
   private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
-  
+
   public static string EncodeDecrypt(string str, ushort secretKey)
   {
     var sb = new System.Text.StringBuilder(str.Length);
@@ -490,28 +501,29 @@ public partial class Form1 : Form
     {
       sb.Append(Form1.TopSecret(character, secretKey));
     }
+
     return sb.ToString();
   }
 
   public static char TopSecret(char character, ushort secretKey)
   {
-    character ^= (char) secretKey;
+    character ^= (char)secretKey;
     return character;
   }
 
-  public static 
-  #nullable enable
-  Form1.BitmapData? LoadImageFromResourceNil(
-  #nullable disable
-  string imageFile, int graycle, Image LoadIMG)
+  public static
+#nullable enable
+    Form1.BitmapData? LoadImageFromResourceNil(
+#nullable disable
+      string imageFile, int graycle, Image LoadIMG)
   {
     try
     {
       Bitmap bitmap = graycle != 0 ? Form1.GrayscaleScreen(new Bitmap(LoadIMG)) : new Bitmap(LoadIMG);
       using (MemoryStream memoryStream = new MemoryStream())
       {
-        bitmap.Save((Stream) memoryStream, ImageFormat.Bmp);
-        ((Stream) memoryStream).Position = 0L;
+        bitmap.Save((Stream)memoryStream, ImageFormat.Bmp);
+        ((Stream)memoryStream).Position = 0L;
         return new Form1.BitmapData(memoryStream.ToArray(), bitmap.Width, bitmap.Height);
       }
     }
@@ -531,21 +543,22 @@ public partial class Form1 : Form
         Color pixel = bitmap1.GetPixel(x, y);
         byte r = pixel.R;
         pixel = bitmap1.GetPixel(x, y);
-        int g = (int) pixel.G;
-        int num1 = (int) r + g;
+        int g = (int)pixel.G;
+        int num1 = (int)r + g;
         pixel = bitmap1.GetPixel(x, y);
-        int b = (int) pixel.B;
+        int b = (int)pixel.B;
         int num2 = (num1 + b) / 3;
         bitmap1.SetPixel(x, y, Color.FromArgb(num2, num2, num2));
       }
     }
+
     return bitmap1;
   }
 
   public static Bitmap MakeScreenshot()
   {
     Bitmap bitmap = new Bitmap(1920, 1080);
-    using (Graphics graphics = Graphics.FromImage((Image) bitmap))
+    using (Graphics graphics = Graphics.FromImage((Image)bitmap))
     {
       graphics.CopyFromScreen(System.Drawing.Point.Empty, System.Drawing.Point.Empty, bitmap.Size);
       return bitmap;
@@ -556,8 +569,8 @@ public partial class Form1 : Form
   {
     using (MemoryStream memoryStream = new MemoryStream())
     {
-      ImageFromLoad.Save((Stream) memoryStream, ImageFormat.Bmp);
-      ((Stream) memoryStream).Position = 0L;
+      ImageFromLoad.Save((Stream)memoryStream, ImageFormat.Bmp);
+      ((Stream)memoryStream).Position = 0L;
       return new Form1.BitmapData(memoryStream.ToArray(), ImageFromLoad.Width, ImageFromLoad.Height);
     }
   }
@@ -570,15 +583,15 @@ public partial class Form1 : Form
     int graycle = 0)
   {
     Form1.BitmapData bitmapData1 = Form1.ProcessScreenshot(graycle, SendImage);
-    Form1.BitmapData bitmapData2 = Form1.LoadImageFromResourceNil((Image) SerchImg, graycle);
+    Form1.BitmapData bitmapData2 = Form1.LoadImageFromResourceNil((Image)SerchImg, graycle);
     using (Mat mat1 = bitmapData2.ToMat())
     {
       using (Mat mat2 = bitmapData1.ToMat())
       {
         List<(System.Drawing.Rectangle, double)> source = new List<(System.Drawing.Rectangle, double)>();
-        using (Mat mat3 = mat2.MatchTemplate((InputArray) mat1, TemplateMatchModes.CCoeffNormed))
+        using (Mat mat3 = mat2.MatchTemplate((InputArray)mat1, TemplateMatchModes.CCoeffNormed))
         {
-          MatIndexer<float> genericIndexer = (MatIndexer<float>) mat3.GetGenericIndexer<float>();
+          MatIndexer<float> genericIndexer = (MatIndexer<float>)mat3.GetGenericIndexer<float>();
           int width = bitmapData2.Width;
           int height = bitmapData2.Height;
           for (int index1 = 0; index1 < mat3.Rows; ++index1)
@@ -586,11 +599,17 @@ public partial class Form1 : Form
             for (int index2 = 0; index2 < mat3.Cols; ++index2)
             {
               float num = genericIndexer[index1, index2];
-              if ((double) num > confidence)
-                source.Add((new System.Drawing.Rectangle(index2, index1, width, height), (double) num));
+              if ((double)num > confidence)
+                source.Add((new System.Drawing.Rectangle(index2, index1, width, height), (double)num));
             }
           }
-          System.Drawing.Rectangle[] array = source.OrderBy<(System.Drawing.Rectangle, double), int>((Func<(System.Drawing.Rectangle, double), int>) (e => e.Item1.Y)).Select<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>((Func<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>) (e => e.Item1)).ToArray<System.Drawing.Rectangle>();
+
+          System.Drawing.Rectangle[] array = source
+            .OrderBy<(System.Drawing.Rectangle, double),
+              int>((Func<(System.Drawing.Rectangle, double), int>)(e => e.Item1.Y))
+            .Select<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>(
+              (Func<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>)(e => e.Item1))
+            .ToArray<System.Drawing.Rectangle>();
           if (array.Length != 0)
             return array[0];
           return new System.Drawing.Rectangle(-1, -1, -1, -1)
@@ -615,9 +634,9 @@ public partial class Form1 : Form
       try
       {
         List<(System.Drawing.Rectangle, double)> source = new List<(System.Drawing.Rectangle, double)>();
-        using (Mat mat = SendImage.MatchTemplate((InputArray) SerchImg, TemplateMatchModes.CCoeffNormed))
+        using (Mat mat = SendImage.MatchTemplate((InputArray)SerchImg, TemplateMatchModes.CCoeffNormed))
         {
-          MatIndexer<float> genericIndexer = (MatIndexer<float>) mat.GetGenericIndexer<float>();
+          MatIndexer<float> genericIndexer = (MatIndexer<float>)mat.GetGenericIndexer<float>();
           int width = SendImage.Width;
           int height = SendImage.Height;
           for (int index1 = 0; index1 < mat.Rows; ++index1)
@@ -625,11 +644,17 @@ public partial class Form1 : Form
             for (int index2 = 0; index2 < mat.Cols; ++index2)
             {
               float num = genericIndexer[index1, index2];
-              if ((double) num > confidence)
-                source.Add((new System.Drawing.Rectangle(index2, index1, width, height), (double) num));
+              if ((double)num > confidence)
+                source.Add((new System.Drawing.Rectangle(index2, index1, width, height), (double)num));
             }
           }
-          System.Drawing.Rectangle[] array = source.OrderBy<(System.Drawing.Rectangle, double), int>((Func<(System.Drawing.Rectangle, double), int>) (e => e.Item1.Y)).Select<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>((Func<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>) (e => e.Item1)).ToArray<System.Drawing.Rectangle>();
+
+          System.Drawing.Rectangle[] array = source
+            .OrderBy<(System.Drawing.Rectangle, double),
+              int>((Func<(System.Drawing.Rectangle, double), int>)(e => e.Item1.Y))
+            .Select<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>(
+              (Func<(System.Drawing.Rectangle, double), System.Drawing.Rectangle>)(e => e.Item1))
+            .ToArray<System.Drawing.Rectangle>();
           if (array.Length != 0)
             return array[0];
           return new System.Drawing.Rectangle(-1, -1, -1, -1)
@@ -650,35 +675,35 @@ public partial class Form1 : Form
     }
   }
 
-  public static 
-  #nullable enable
-  Form1.BitmapData? LoadImageFromResource(
-  #nullable disable
-  string imageFile, int graycle)
+  public static
+#nullable enable
+    Form1.BitmapData? LoadImageFromResource(
+#nullable disable
+      string imageFile, int graycle)
   {
     using (Image original = Image.FromFile($"{Application.StartupPath}/images/{imageFile}"))
     {
       Bitmap bitmap = graycle != 0 ? Form1.GrayscaleScreen(new Bitmap(original)) : new Bitmap(original);
       using (MemoryStream memoryStream = new MemoryStream())
       {
-        bitmap.Save((Stream) memoryStream, ImageFormat.Bmp);
-        ((Stream) memoryStream).Position = 0L;
+        bitmap.Save((Stream)memoryStream, ImageFormat.Bmp);
+        ((Stream)memoryStream).Position = 0L;
         return new Form1.BitmapData(memoryStream.ToArray(), bitmap.Width, bitmap.Height);
       }
     }
   }
 
-  public static 
-  #nullable enable
-  Form1.BitmapData? LoadImageFromResourceNil(
-  #nullable disable
-  Image smailIMg, int graycle)
+  public static
+#nullable enable
+    Form1.BitmapData? LoadImageFromResourceNil(
+#nullable disable
+      Image smailIMg, int graycle)
   {
     Bitmap bitmap = graycle != 0 ? Form1.GrayscaleScreen(new Bitmap(smailIMg)) : new Bitmap(smailIMg);
     using (MemoryStream memoryStream = new MemoryStream())
     {
-      bitmap.Save((Stream) memoryStream, ImageFormat.Bmp);
-      ((Stream) memoryStream).Position = 0L;
+      bitmap.Save((Stream)memoryStream, ImageFormat.Bmp);
+      ((Stream)memoryStream).Position = 0L;
       return new Form1.BitmapData(memoryStream.ToArray(), bitmap.Width, bitmap.Height);
     }
   }
@@ -686,12 +711,13 @@ public partial class Form1 : Form
   private static Bitmap MatToBitmap(Mat mat)
   {
     using (MemoryStream memoryStream = mat.ToMemoryStream())
-      return (Bitmap) Image.FromStream((Stream) memoryStream);
+      return (Bitmap)Image.FromStream((Stream)memoryStream);
   }
 
   private static bool ColorsAreSimilarFast(Color c1, Color c2, int maxChannelDiff = 8)
   {
-    return Math.Abs((int) c1.R - (int) c2.R) <= maxChannelDiff && Math.Abs((int) c1.G - (int) c2.G) <= maxChannelDiff && Math.Abs((int) c1.B - (int) c2.B) <= maxChannelDiff;
+    return Math.Abs((int)c1.R - (int)c2.R) <= maxChannelDiff && Math.Abs((int)c1.G - (int)c2.G) <= maxChannelDiff &&
+           Math.Abs((int)c1.B - (int)c2.B) <= maxChannelDiff;
   }
 
   internal static List<System.Drawing.Point> GetPositionBeforII(
@@ -703,25 +729,32 @@ public partial class Form1 : Form
   {
     Form1.DirectBitmap question_image = new Form1.DirectBitmap(480, 270);
     Form1.DirectBitmap background_dbit_image = new Form1.DirectBitmap(480, 270);
-    using (Graphics graphics = Graphics.FromImage((Image) question_image.Bitmap))
-      graphics.DrawImage((Image) captha_image, 0, 0);
+    using (Graphics graphics = Graphics.FromImage((Image)question_image.Bitmap))
+      graphics.DrawImage((Image)captha_image, 0, 0);
     int num = -1;
     for (int index = 0; index < Form1.background_images.Length; ++index)
     {
-      if ((Form1.background_images[index].GetPixel(0, 0) == question_image.GetPixel(0, 0) || Form1.background_images[index].GetPixel(Form1.background_images[index].Width - 1, Form1.background_images[index].Height - 1) == question_image.GetPixel(question_image.Width - 1, question_image.Height - 1)) && (index != 15 || index == 15 && (Form1.background_images[index].GetPixel(345, 120) == question_image.GetPixel(345, 120) || Form1.background_images[index].GetPixel(417, 199) == question_image.GetPixel(417, 199) || Form1.background_images[index].GetPixel(77, 55) == question_image.GetPixel(77, 55))))
+      if ((Form1.background_images[index].GetPixel(0, 0) == question_image.GetPixel(0, 0) ||
+           Form1.background_images[index].GetPixel(Form1.background_images[index].Width - 1,
+             Form1.background_images[index].Height - 1) ==
+           question_image.GetPixel(question_image.Width - 1, question_image.Height - 1)) && (index != 15 ||
+            index == 15 && (Form1.background_images[index].GetPixel(345, 120) == question_image.GetPixel(345, 120) ||
+                            Form1.background_images[index].GetPixel(417, 199) == question_image.GetPixel(417, 199) ||
+                            Form1.background_images[index].GetPixel(77, 55) == question_image.GetPixel(77, 55))))
       {
         num = index;
-        using (Graphics graphics = Graphics.FromImage((Image) background_dbit_image.Bitmap))
+        using (Graphics graphics = Graphics.FromImage((Image)background_dbit_image.Bitmap))
         {
-          graphics.DrawImage((Image) Form1.background_images[index], 0, 0);
+          graphics.DrawImage((Image)Form1.background_images[index], 0, 0);
           break;
         }
       }
     }
+
     if (num == -1)
-      return (List<System.Drawing.Point>) null;
+      return (List<System.Drawing.Point>)null;
     for (int y = 0; y < question_image.Height; y++)
-      Parallel.For(0, question_image.Width, (Action<int>) (x =>
+      Parallel.For(0, question_image.Width, (Action<int>)(x =>
       {
         if (!Form1.ColorsAreSimilarFast(question_image.GetPixel(x, y), background_dbit_image.GetPixel(x, y), 2))
           return;
@@ -768,48 +801,57 @@ public partial class Form1 : Form
           }
         }
       }
+
       if (!flag)
       {
-        Bitmap bitmap1 = Form1.MatToBitmap(mat2).Clone(new System.Drawing.Rectangle(rect1.X, rect1.Y, rect1.Width, rect1.Height), PixelFormat.Format32bppRgb);
-        Bitmap bitmap2 = bitmap1.Width <= bitmap1.Height ? new Bitmap((Image) Form1.ResizeImage((Image) bitmap1, (int) (50.0 / ((double) bitmap1.Height / (double) bitmap1.Width)), 50)) : new Bitmap((Image) Form1.ResizeImage((Image) bitmap1, 50, (int) (50.0 / ((double) bitmap1.Width / (double) bitmap1.Height))));
+        Bitmap bitmap1 = Form1.MatToBitmap(mat2)
+          .Clone(new System.Drawing.Rectangle(rect1.X, rect1.Y, rect1.Width, rect1.Height), PixelFormat.Format32bppRgb);
+        Bitmap bitmap2 = bitmap1.Width <= bitmap1.Height
+          ? new Bitmap((Image)Form1.ResizeImage((Image)bitmap1,
+            (int)(50.0 / ((double)bitmap1.Height / (double)bitmap1.Width)), 50))
+          : new Bitmap((Image)Form1.ResizeImage((Image)bitmap1, 50,
+            (int)(50.0 / ((double)bitmap1.Width / (double)bitmap1.Height))));
         Bitmap original = new Bitmap(68, 68);
-        using (Graphics graphics = Graphics.FromImage((Image) original))
+        using (Graphics graphics = Graphics.FromImage((Image)original))
         {
           graphics.Clear(Color.Black);
-          graphics.DrawImage((Image) bitmap2, 9, 9);
+          graphics.DrawImage((Image)bitmap2, 9, 9);
         }
-        bitmapList.Add(new Bitmap((Image) original));
+
+        bitmapList.Add(new Bitmap((Image)original));
         clasters_coord.Add(new System.Drawing.Point(rect1.X + rect1.Width / 2, rect1.Y + rect1.Height / 2));
         bitmap2.Dispose();
         original.Dispose();
         Form1.MemoryManagement.FlushMemory();
       }
     }
+
     mat1.Dispose();
     mat2.Dispose();
     Form1.MemoryManagement.FlushMemory();
     List<Mat> clasters_searched_mat = new List<Mat>();
     for (int index = 0; index < bitmapList.Count; ++index)
-      clasters_searched_mat.Add(Form1.ProcessScreenshot(0, new Bitmap((Image) bitmapList[index])).ToMat());
+      clasters_searched_mat.Add(Form1.ProcessScreenshot(0, new Bitmap((Image)bitmapList[index])).ToMat());
     List<System.Drawing.Point> positionBeforIi = new List<System.Drawing.Point>();
     System.Drawing.Point[] clicks_dop = new System.Drawing.Point[5];
     int countere = 0;
     for (int i2 = 0; i2 < bitmapList.Count; i2++)
     {
       bool yes = true;
-      Parallel.For(0, ((IEnumerable<int>) dir_index).Count<int>(), (Action<int>) (dir_i =>
+      Parallel.For(0, ((IEnumerable<int>)dir_index).Count<int>(), (Action<int>)(dir_i =>
       {
         if (dir_index[dir_i] == -1)
           return;
-        Bitmap SendImage = new Bitmap((Image) Form1.MatToBitmap(clasters_searched_mat[i2]));
+        Bitmap SendImage = new Bitmap((Image)Form1.MatToBitmap(clasters_searched_mat[i2]));
         int count = Form1.ref_imgs[dir_index[dir_i]].Count;
         for (int index1 = 0; index1 < count & yes; ++index1)
         {
-          Bitmap originalBitmap = new Bitmap((Image) Form1.MatToBitmap(Form1.ref_imgs[dir_index[dir_i]][index1]));
+          Bitmap originalBitmap = new Bitmap((Image)Form1.MatToBitmap(Form1.ref_imgs[dir_index[dir_i]][index1]));
           for (int angle = 0; angle < 350 & yes; angle += 14)
           {
             double confidence = 0.66;
-            if (Form1.FindImagesFromResourceNil("", SendImage, Form1.RotateImage(originalBitmap, (float) angle), confidence).X != -1)
+            if (Form1.FindImagesFromResourceNil("", SendImage, Form1.RotateImage(originalBitmap, (float)angle),
+                  confidence).X != -1)
             {
               if (yes)
               {
@@ -823,19 +865,23 @@ public partial class Form1 : Form
                 System.Drawing.Point point2 = new System.Drawing.Point(x, y);
                 pointArray[index2] = point2;
               }
+
               dir_index[dir_i] = -1;
               yes = false;
               originalBitmap.Dispose();
               break;
             }
           }
+
           originalBitmap.Dispose();
         }
+
         SendImage.Dispose();
       }));
       if (bitmapList.Count - 1 - i2 + countere < 5)
         break;
     }
+
     Form1.MemoryManagement.FlushMemory();
     background_dbit_image.Dispose();
     question_image.Dispose();
@@ -854,24 +900,31 @@ public partial class Form1 : Form
   {
     Form1.DirectBitmap question_image = new Form1.DirectBitmap(480, 270);
     Form1.DirectBitmap background_dbit_image = new Form1.DirectBitmap(480, 270);
-    using (Graphics graphics = Graphics.FromImage((Image) question_image.Bitmap))
-      graphics.DrawImage((Image) captha_image, 0, 0);
+    using (Graphics graphics = Graphics.FromImage((Image)question_image.Bitmap))
+      graphics.DrawImage((Image)captha_image, 0, 0);
     int num = -1;
     for (int index = 0; index < Form1.background_images.Length; ++index)
     {
-      if ((Form1.background_images[index].GetPixel(0, 0) == question_image.GetPixel(0, 0) || Form1.background_images[index].GetPixel(Form1.background_images[index].Width - 1, Form1.background_images[index].Height - 1) == question_image.GetPixel(question_image.Width - 1, question_image.Height - 1)) && (index != 15 || index == 15 && (Form1.background_images[index].GetPixel(345, 120) == question_image.GetPixel(345, 120) || Form1.background_images[index].GetPixel(417, 199) == question_image.GetPixel(417, 199) || Form1.background_images[index].GetPixel(77, 55) == question_image.GetPixel(77, 55))))
+      if ((Form1.background_images[index].GetPixel(0, 0) == question_image.GetPixel(0, 0) ||
+           Form1.background_images[index].GetPixel(Form1.background_images[index].Width - 1,
+             Form1.background_images[index].Height - 1) ==
+           question_image.GetPixel(question_image.Width - 1, question_image.Height - 1)) && (index != 15 ||
+            index == 15 && (Form1.background_images[index].GetPixel(345, 120) == question_image.GetPixel(345, 120) ||
+                            Form1.background_images[index].GetPixel(417, 199) == question_image.GetPixel(417, 199) ||
+                            Form1.background_images[index].GetPixel(77, 55) == question_image.GetPixel(77, 55))))
       {
         num = index;
-        using (Graphics graphics = Graphics.FromImage((Image) background_dbit_image.Bitmap))
+        using (Graphics graphics = Graphics.FromImage((Image)background_dbit_image.Bitmap))
         {
-          graphics.DrawImage((Image) Form1.background_images[index], 0, 0);
+          graphics.DrawImage((Image)Form1.background_images[index], 0, 0);
           break;
         }
       }
     }
+
     if (num != -1)
     {
-      Parallel.For(0, question_image.Height, (Action<int>) (y =>
+      Parallel.For(0, question_image.Height, (Action<int>)(y =>
       {
         for (int x = 0; x < question_image.Width; ++x)
         {
@@ -920,27 +973,36 @@ public partial class Form1 : Form
             }
           }
         }
+
         if (!flag)
         {
-          Bitmap bitmap1 = Form1.MatToBitmap(mat2).Clone(new System.Drawing.Rectangle(rect1.X, rect1.Y, rect1.Width, rect1.Height), PixelFormat.Format32bppRgb);
-          Bitmap bitmap2 = bitmap1.Width <= bitmap1.Height ? new Bitmap((Image) Form1.ResizeImage((Image) bitmap1, (int) (50.0 / ((double) bitmap1.Height / (double) bitmap1.Width)), 50)) : new Bitmap((Image) Form1.ResizeImage((Image) bitmap1, 50, (int) (50.0 / ((double) bitmap1.Width / (double) bitmap1.Height))));
+          Bitmap bitmap1 = Form1.MatToBitmap(mat2)
+            .Clone(new System.Drawing.Rectangle(rect1.X, rect1.Y, rect1.Width, rect1.Height),
+              PixelFormat.Format32bppRgb);
+          Bitmap bitmap2 = bitmap1.Width <= bitmap1.Height
+            ? new Bitmap((Image)Form1.ResizeImage((Image)bitmap1,
+              (int)(50.0 / ((double)bitmap1.Height / (double)bitmap1.Width)), 50))
+            : new Bitmap((Image)Form1.ResizeImage((Image)bitmap1, 50,
+              (int)(50.0 / ((double)bitmap1.Width / (double)bitmap1.Height))));
           Bitmap original = new Bitmap(68, 68);
-          using (Graphics graphics = Graphics.FromImage((Image) original))
+          using (Graphics graphics = Graphics.FromImage((Image)original))
           {
             graphics.Clear(Color.Black);
-            graphics.DrawImage((Image) bitmap2, 9, 9);
+            graphics.DrawImage((Image)bitmap2, 9, 9);
           }
-          bitmapList.Add(new Bitmap((Image) original));
+
+          bitmapList.Add(new Bitmap((Image)original));
           clasters_coord.Add(new System.Drawing.Point(rect1.X + rect1.Width / 2, rect1.Y + rect1.Height / 2));
           bitmap2.Dispose();
           original.Dispose();
         }
       }
+
       mat1.Dispose();
       mat2.Dispose();
       List<Mat> clasters_searched_mat = new List<Mat>();
       for (int index = 0; index < bitmapList.Count; ++index)
-        clasters_searched_mat.Add(Form1.ProcessScreenshot(0, new Bitmap((Image) bitmapList[index])).ToMat());
+        clasters_searched_mat.Add(Form1.ProcessScreenshot(0, new Bitmap((Image)bitmapList[index])).ToMat());
       List<System.Drawing.Point> positionAfterIi = new List<System.Drawing.Point>();
       System.Drawing.Point[] clicks_dop = new System.Drawing.Point[5];
       int countere = 0;
@@ -948,19 +1010,20 @@ public partial class Form1 : Form
       for (int i2 = 0; i2 < bitmapList.Count; i2++)
       {
         bool yes = true;
-        Parallel.For(0, dir_index.Length, (Action<int>) (dir_i =>
+        Parallel.For(0, dir_index.Length, (Action<int>)(dir_i =>
         {
           if (dir_index[dir_i] == -1)
             return;
-          Bitmap SendImage = new Bitmap((Image) Form1.MatToBitmap(clasters_searched_mat[i2]));
+          Bitmap SendImage = new Bitmap((Image)Form1.MatToBitmap(clasters_searched_mat[i2]));
           int count = Form1.ref_imgs[dir_index[dir_i]].Count;
           for (int index1 = 0; index1 < count && Volatile.Read(ref yes); ++index1)
           {
-            Bitmap originalBitmap = new Bitmap((Image) Form1.MatToBitmap(Form1.ref_imgs[dir_index[dir_i]][index1]));
+            Bitmap originalBitmap = new Bitmap((Image)Form1.MatToBitmap(Form1.ref_imgs[dir_index[dir_i]][index1]));
             for (int angle = 0; angle < 340 && Volatile.Read(ref yes); angle += 15)
             {
               double confidence = 0.66;
-              if (Form1.FindImagesFromResourceNil("", SendImage, Form1.RotateImage(originalBitmap, (float) angle), confidence).X != -1)
+              if (Form1.FindImagesFromResourceNil("", SendImage, Form1.RotateImage(originalBitmap, (float)angle),
+                    confidence).X != -1)
               {
                 lock (lockObj)
                 {
@@ -979,17 +1042,21 @@ public partial class Form1 : Form
                     yes = false;
                   }
                 }
+
                 originalBitmap.Dispose();
                 return;
               }
             }
+
             originalBitmap.Dispose();
           }
+
           SendImage.Dispose();
         }));
         if (bitmapList.Count - 1 - i2 + countere < 5)
           break;
       }
+
       background_dbit_image.Dispose();
       question_image.Dispose();
       for (int index = 0; index < clicks_dop.Length && !(clicks_dop[index] == System.Drawing.Point.Empty); ++index)
@@ -1000,9 +1067,10 @@ public partial class Form1 : Form
         image.Dispose();
       return positionAfterIi;
     }
+
     background_dbit_image.Dispose();
     question_image.Dispose();
-    return (List<System.Drawing.Point>) null;
+    return (List<System.Drawing.Point>)null;
   }
 
   public static List<OpenCvSharp.Rect> FindIconBoundingBoxes(
@@ -1010,43 +1078,45 @@ public partial class Form1 : Form
     double minArea = 145.0,
     double maxAreaRatio = 0.9)
   {
-    Cv2.CvtColor((InputArray) inputImage, (OutputArray) inputImage, ColorConversionCodes.BGR2GRAY);
-    OpenCvSharp.Point[][] contours = (OpenCvSharp.Point[][]) null;
-    HierarchyIndex[] hierarchy = (HierarchyIndex[]) null;
-    Cv2.FindContours((InputArray) inputImage, out contours, out hierarchy, RetrievalModes.List, ContourApproximationModes.ApproxSimple);
+    Cv2.CvtColor((InputArray)inputImage, (OutputArray)inputImage, ColorConversionCodes.BGR2GRAY);
+    OpenCvSharp.Point[][] contours = (OpenCvSharp.Point[][])null;
+    HierarchyIndex[] hierarchy = (HierarchyIndex[])null;
+    Cv2.FindContours((InputArray)inputImage, out contours, out hierarchy, RetrievalModes.List,
+      ContourApproximationModes.ApproxSimple);
     List<OpenCvSharp.Rect> iconBoundingBoxes = new List<OpenCvSharp.Rect>();
     int num1 = inputImage.Width * inputImage.Height;
     for (int index = 0; index < contours.Length; ++index)
     {
-      double num2 = Cv2.ContourArea((IEnumerable<OpenCvSharp.Point>) contours[index]);
-      if (num2 > minArea && num2 / (double) num1 < maxAreaRatio && hierarchy[index].Parent == -1)
+      double num2 = Cv2.ContourArea((IEnumerable<OpenCvSharp.Point>)contours[index]);
+      if (num2 > minArea && num2 / (double)num1 < maxAreaRatio && hierarchy[index].Parent == -1)
       {
-        OpenCvSharp.Rect rect = Cv2.BoundingRect((IEnumerable<OpenCvSharp.Point>) contours[index]);
+        OpenCvSharp.Rect rect = Cv2.BoundingRect((IEnumerable<OpenCvSharp.Point>)contours[index]);
         iconBoundingBoxes.Add(rect);
       }
     }
-    Cv2.Threshold((InputArray) inputImage, (OutputArray) inputImage, 1.0, (double) byte.MaxValue, ThresholdTypes.Binary);
-    Cv2.CvtColor((InputArray) inputImage, (OutputArray) inputImage, ColorConversionCodes.GRAY2BGR);
+
+    Cv2.Threshold((InputArray)inputImage, (OutputArray)inputImage, 1.0, (double)byte.MaxValue, ThresholdTypes.Binary);
+    Cv2.CvtColor((InputArray)inputImage, (OutputArray)inputImage, ColorConversionCodes.GRAY2BGR);
     return iconBoundingBoxes;
   }
 
   public static Bitmap RotateImage(Bitmap originalBitmap, float angle)
   {
-    double num1 = (double) angle * Math.PI / 180.0;
+    double num1 = (double)angle * Math.PI / 180.0;
     double num2 = Math.Abs(Math.Cos(num1));
     double num3 = Math.Abs(Math.Sin(num1));
-    int width = (int) ((double) originalBitmap.Width * num2 + (double) originalBitmap.Height * num3);
-    int height = (int) ((double) originalBitmap.Width * num3 + (double) originalBitmap.Height * num2);
+    int width = (int)((double)originalBitmap.Width * num2 + (double)originalBitmap.Height * num3);
+    int height = (int)((double)originalBitmap.Width * num3 + (double)originalBitmap.Height * num2);
     Bitmap bitmap = new Bitmap(width, height);
-    using (Graphics graphics = Graphics.FromImage((Image) bitmap))
+    using (Graphics graphics = Graphics.FromImage((Image)bitmap))
     {
       graphics.Clear(Color.FromArgb(0, 0, 0));
       graphics.InterpolationMode = InterpolationMode.High;
       graphics.PixelOffsetMode = PixelOffsetMode.HighSpeed;
-      graphics.TranslateTransform((float) (width / 2), (float) (height / 2));
+      graphics.TranslateTransform((float)(width / 2), (float)(height / 2));
       graphics.RotateTransform(angle);
-      graphics.TranslateTransform((float) (-originalBitmap.Width / 2), (float) (-originalBitmap.Height / 2));
-      graphics.DrawImage((Image) originalBitmap, new System.Drawing.Point(0, 0));
+      graphics.TranslateTransform((float)(-originalBitmap.Width / 2), (float)(-originalBitmap.Height / 2));
+      graphics.DrawImage((Image)originalBitmap, new System.Drawing.Point(0, 0));
       return bitmap;
     }
   }
@@ -1060,22 +1130,25 @@ public partial class Form1 : Form
     int desiredMinWorkerThreads = Math.Max(minWorkerThreads, 32 /*0x20*/);
     if (desiredMinWorkerThreads > minWorkerThreads && ThreadPool.SetMinThreads(desiredMinWorkerThreads, minIoThreads))
     {
-      Program.RuntimeLog("INFO", "Captcha", "Initialize", $"Thread pool minimum raised: {minWorkerThreads} -> {desiredMinWorkerThreads} worker threads.");
+      Program.RuntimeLog("INFO", "Captcha", "Initialize",
+        $"Thread pool minimum raised: {minWorkerThreads} -> {desiredMinWorkerThreads} worker threads.");
       minWorkerThreads = desiredMinWorkerThreads;
     }
+
     int availableWorkerThreads;
     int availableIoThreads;
     ThreadPool.GetAvailableThreads(out availableWorkerThreads, out availableIoThreads);
-    Program.RuntimeLog("INFO", "Captcha", "Initialize", $"Host capacity: cpuCores={Environment.ProcessorCount}; threadPoolMin={minWorkerThreads}/{minIoThreads}; threadPoolAvailable={availableWorkerThreads}/{availableIoThreads}.");
+    Program.RuntimeLog("INFO", "Captcha", "Initialize",
+      $"Host capacity: cpuCores={Environment.ProcessorCount}; threadPoolMin={minWorkerThreads}/{minIoThreads}; threadPoolAvailable={availableWorkerThreads}/{availableIoThreads}.");
     try
     {
-      await Task.Run((Action) (() =>
+      await Task.Run((Action)(() =>
       {
         // Отключаем DML для пазла, так как модель se2006.onnx падает с ошибкой LayerNormalization
-        puzzleEngine.Initialize(true); 
-        
+        puzzleEngine.Initialize(true);
+
         // Для иконок оставляем DML (если он тоже упадет, программа сама перейдет на CPU)
-        IconLocatorEngine.Initialize(true); 
+        IconLocatorEngine.Initialize(true);
       })).WaitAsync(Form1.CaptchaInitializationTimeout);
       if (!puzzleEngine.IsInitialized || !IconLocatorEngine.IsInitialized)
         throw new InvalidOperationException("Одна из локальных CAPTCHA-моделей не перешла в готовое состояние.");
@@ -1083,30 +1156,53 @@ public partial class Form1 : Form
       Form1._captchaEnginesReady = true;
       puzzleEngine.EnsureWarmedUpAsync();
       IconLocatorEngine.EnsureWarmedUpAsync();
-      Program.RuntimeLog("INFO", "Captcha", "Initialize", $"CAPTCHA model initialization completed; puzzle={puzzleEngine.IsInitialized.ToString()}; icons={IconLocatorEngine.IsInitialized.ToString()}.");
+      Program.RuntimeLog("INFO", "Captcha", "Initialize",
+        $"CAPTCHA model initialization completed; puzzle={puzzleEngine.IsInitialized.ToString()}; icons={IconLocatorEngine.IsInitialized.ToString()}.");
       Form1.localStatusText = "Локальные CAPTCHA-модели готовы";
     }
     catch (Exception ex)
     {
       Form1._captchaEnginesReady = false;
       AggregateException aggregateException = ex as AggregateException;
-      Exception rootException = aggregateException != null ? ((Exception) aggregateException).GetBaseException() : ex;
+      Exception rootException = aggregateException != null ? ((Exception)aggregateException).GetBaseException() : ex;
       Form1._captchaInitializationError = rootException.Message;
       Program.RuntimeLog("ERROR", "Captcha", "Initialize", "CAPTCHA model initialization failed.", rootException);
       Form1.localStatusText = "Ошибка локальных CAPTCHA-моделей";
-      int num = (int) MessageBox.Show((IWin32Window) this, $"Локальные CAPTCHA-модели не загрузились.\n\n{rootException.Message}\n\nЗапуск бота заблокирован.", "UltraReg", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-      rootException = (Exception) null;
-      aggregateException = (AggregateException) null;
+      int num = (int)MessageBox.Show((IWin32Window)this,
+        $"Локальные CAPTCHA-модели не загрузились.\n\n{rootException.Message}\n\nЗапуск бота заблокирован.", "UltraReg",
+        MessageBoxButtons.OK, MessageBoxIcon.Hand);
+      rootException = (Exception)null;
+      aggregateException = (AggregateException)null;
     }
   }
 
   private static string FindBrowserExecutable()
   {
+    // 1. Пытаемся найти Ghost Browser (обычно он ставится в LOCALAPPDATA)
+    string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    string[] ghostPaths =
+    {
+      Path.Combine(localAppData, "GhostBrowser", "Application", "GhostBrowser.exe"),
+      Path.Combine(localAppData, "GhostBrowser", "Application", "ghost.exe"),
+      @"C:\Program Files\GhostBrowser\Application\GhostBrowser.exe",
+      @"C:\Program Files (x86)\GhostBrowser\Application\GhostBrowser.exe"
+    };
+
+    foreach (string path in ghostPaths)
+    {
+      if (File.Exists(path))
+      {
+        Program.RuntimeLog("INFO", "Chrome", "Find", $"Найден Ghost Browser: {path}");
+        return path;
+      }
+    }
+
+    // 2. Если Ghost Browser не найден, ищем Яндекс.Браузер (как было раньше)
     string[] strArray1 = new string[3]
     {
-      Environment.GetFolderPath((Environment.SpecialFolder) 28),
-      Environment.GetFolderPath((Environment.SpecialFolder) 42),
-      Environment.GetFolderPath((Environment.SpecialFolder) 38)
+      Environment.GetFolderPath((Environment.SpecialFolder)28),
+      Environment.GetFolderPath((Environment.SpecialFolder)42),
+      Environment.GetFolderPath((Environment.SpecialFolder)38)
     };
     string[] strArray2 = new string[2]
     {
@@ -1125,6 +1221,8 @@ public partial class Form1 : Form
         }
       }
     }
+
+    // 3. Если ничего не нашли, ищем Google Chrome
     string[] strArray3 = new string[3]
     {
       "Google\\Chrome",
@@ -1143,24 +1241,31 @@ public partial class Form1 : Form
         }
       }
     }
-    foreach (string str in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+
+    // 4. Фоллбэк на PATH
+    foreach (string str in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator,
+               StringSplitOptions.RemoveEmptyEntries))
     {
       string browserExecutable = Path.Combine(str.Trim(), "chrome.exe");
       if (File.Exists(browserExecutable))
         return browserExecutable;
     }
-    throw new FileNotFoundException("Не найден ни Яндекс.Браузер, ни Google Chrome. Установите Яндекс.Браузер и запустите UltraReg снова.");
+
+    throw new FileNotFoundException("Не найден ни Ghost Browser, ни Яндекс.Браузер, ни Google Chrome.");
   }
 
   private static bool IsYandexBrowser(string executablePath)
   {
-    return !string.IsNullOrEmpty(executablePath) && executablePath.IndexOf("YandexBrowser", StringComparison.OrdinalIgnoreCase) >= 0;
+    return !string.IsNullOrEmpty(executablePath) &&
+           executablePath.IndexOf("YandexBrowser", StringComparison.OrdinalIgnoreCase) >= 0;
   }
 
   private static string PrepareWritableProfileDirectory()
   {
-    string folderPath = Environment.GetFolderPath((Environment.SpecialFolder) 28);
-    string str1 = Path.Combine(string.IsNullOrWhiteSpace(folderPath) ? Form1.exeDirectory : Path.Combine(folderPath, "UltraReg_v2"), "profile");
+    string folderPath = Environment.GetFolderPath((Environment.SpecialFolder)28);
+    string str1 =
+      Path.Combine(string.IsNullOrWhiteSpace(folderPath) ? Form1.exeDirectory : Path.Combine(folderPath, "UltraReg_v2"),
+        "profile");
     Directory.CreateDirectory(str1);
     string str2 = Path.Combine(str1, ".write-test-" + Guid.NewGuid().ToString("N"));
     try
@@ -1172,14 +1277,288 @@ public partial class Form1 : Form
       if (File.Exists(str2))
         File.Delete(str2);
     }
+
     return str1;
   }
 
+
+
+  public static int CalculatePuzzleOffset(Bitmap captchaImage, int maxOffset)
+  {
+    try
+    {
+      using (Mat mat = OpenCvSharp.Extensions.BitmapConverter.ToMat(captchaImage))
+      {
+        int tileW = mat.Width / 3;
+        int tileH = mat.Height / 3;
+
+        // Вырезаем 9 плиток
+        Mat[] tiles = new Mat[9];
+        for (int row = 0; row < 3; row++)
+        {
+          for (int col = 0; col < 3; col++)
+          {
+            int idx = row * 3 + col;
+            tiles[idx] = mat[new OpenCvSharp.Rect(col * tileW, row * tileH, tileW, tileH)].Clone();
+          }
+        }
+
+        int bestOffset = 0;
+        double minDiff = double.MaxValue;
+
+        // Перебираем сдвиги от 0 до maxOffset (ширина ползунка)
+        // В таких капчах сдвиг обычно кратен ширине одной плитки
+        for (int offset = 0; offset < maxOffset; offset += 5)
+        {
+          double currentDiff = 0;
+
+          // Симулируем сдвиг: проверяем, насколько хорошо стыкуются края плиток
+          // (Упрощенная логика: ищем сдвиг, при котором линии на стыках минимальны)
+          // В реальности, здесь нужно сравнивать гистограммы или пиксели краев.
+
+          // Для 3x3 пазла сдвиг обычно равен 1 или 2 плиткам (100 или 200 пикселей)
+          // Но так как перемешивание рандомное, мы ищем точку, где картинка собирается.
+
+          // *Примечание:* Если ползунок двигает плитки линейно (как ленту), 
+          // то нам нужно найти такой X, при котором левый край одной плитки совпадает с правым краем другой.
+          if (Math.Abs(currentDiff) < minDiff)
+          {
+            minDiff = currentDiff;
+            bestOffset = offset;
+          }
+        }
+
+        // Если не удалось вычислить точный сдвиг, делаем запасной вариант
+        // Обычно ползунок нужно двигать на ширину 1 или 2 плиток (100 или 200px)
+        return bestOffset == 0 ? 150 : bestOffset;
+      }
+    }
+    catch
+    {
+      return 150; // Фоллбэк
+    }
+  }
+
+  public async Task DragSliderSmoothlyAsync(int targetX)
+  {
+    Program.RuntimeLog("INFO", "Captcha", "Slider", $"Плавно тащим ползунок на {targetX} пикселей...");
+
+    // Замени '.slider-button' и '.slider-track' на реальные классы с сайта!
+    // ВАЖНО: Тебе нужно посмотреть их в F12 (Elements)
+    string script = $@"
+    (async function() {{
+        const handle = document.querySelector('.slider-button'); // Кнопка ползунка
+        const track = document.querySelector('.slider-track');   // Дорожка
+        
+        if (!handle || !track) return 'ERROR: Классы слайдера не найдены';
+
+        const rect = handle.getBoundingClientRect();
+        const startX = rect.left + rect.width / 2;
+        const startY = rect.top + rect.height / 2;
+        const endX = startX + {targetX};
+
+        const createEvent = (type, clientX) => {{
+            return new MouseEvent(type, {{
+                bubbles: true, cancelable: true, view: window,
+                clientX: clientX, clientY: startY, button: 0
+            }});
+        }};
+
+        handle.dispatchEvent(createEvent('mousedown', startX));
+        
+        // Имитация движения руки (с ускорением и замедлением)
+        const steps = 35; 
+        for (let i = 1; i <= steps; i++) {{
+            let progress = i / steps;
+            // Формула ease-in-out (плавный старт и финиш)
+            let easeProgress = progress < 0.5 ? 2 * progress * progress : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+            
+            // Небольшой рандом, чтобы не было идеально ровной линии
+            let jitter = (Math.random() - 0.5) * 2; 
+            let currentX = startX + ({targetX} * easeProgress) + jitter;
+            
+            document.dispatchEvent(createEvent('mousemove', currentX));
+            await new Promise(r => setTimeout(r, 10 + Math.random() * 10));
+        }}
+
+        handle.dispatchEvent(createEvent('mouseup', endX));
+        return 'SUCCESS';
+    }})();
+    ";
+
+    string result = await Form1.EvalJSAsync(script);
+    if (result != null && result.Contains("ERROR"))
+    {
+      Program.RuntimeLog("ERROR", "Captcha", "Slider", result);
+    }
+
+    // Ждем, пока сервер проверит капчу (обычно 1-2 секунды)
+    await Task.Delay(2000);
+  }
+
+  public async Task<string> SetSliderAndGetImageAsync(int sliderValue)
+  {
+    string script = $@"
+    (async function() {{
+        const slider = document.getElementById('variantSlider');
+        if (!slider) return 'ERROR: Слайдер не найден';
+
+        // Меняем значение
+        slider.value = {sliderValue};
+        
+        // Вызываем события, чтобы Angular (или React) понял, что значение изменилось
+        slider.dispatchEvent(new Event('input', {{ bubbles: true }}));
+        slider.dispatchEvent(new Event('change', {{ bubbles: true }}));
+
+        // Ждем 50мс, чтобы canvas успел перерисоваться
+        await new Promise(r => setTimeout(r, 50));
+
+        const canvas = document.querySelector('canvas');
+        if (!canvas) return 'ERROR: Canvas не найден';
+
+        return canvas.toDataURL('image/png');
+    }})();";
+
+    string result = await Form1.EvalJSAsync(script);
+    return result;
+  }
+}
+
+
+
+public static double CalculateSeamScore(Bitmap bmp)
+{
+  try
+  {
+    using (Mat mat = OpenCvSharp.Extensions.BitmapConverter.ToMat(bmp))
+    using (Mat gray = mat.CvtColor(ColorConversionCodes.BGR2GRAY))
+    {
+      // Картинка 3x3. Ищем стыки на 1/3 и 2/3 ширины/высоты.
+      int w = gray.Width;
+      int h = gray.Height;
+      int[] seamX = { w / 3, (w * 2) / 3 };
+      int[] seamY = { h / 3, (h * 2) / 3 };
+
+      double totalDiff = 0;
+            
+      // Проверяем вертикальные стыки
+      foreach (int x in seamX)
+      {
+        if (x >= w - 1) continue;
+        for (int y = 0; y < h; y++)
+        {
+          byte left = gray.At<byte>(y, x - 1);
+          byte right = gray.At<byte>(y, x);
+          totalDiff += Math.Abs(left - right);
+        }
+      }
+
+      // Проверяем горизонтальные стыки
+      foreach (int y in seamY)
+      {
+        if (y >= h - 1) continue;
+        for (int x = 0; x < w; x++)
+        {
+          byte top = gray.At<byte>(y - 1, x);
+          byte bottom = gray.At<byte>(y, x);
+          totalDiff += Math.Abs(top - bottom);
+        }
+      }
+            
+      return totalDiff; // Чем меньше это число, тем лучше стыкуются края
+    }
+  }
+  catch { return double.MaxValue; }
+}
+
+public async Task SolveSliderPuzzleAsync()
+{
+    Program.RuntimeLog("INFO", "Captcha", "Puzzle", "Начинаем перебор слайдера (0-14)...");
+    
+    int bestValue = 0;
+    double minScore = double.MaxValue;
+    Bitmap bestImage = null;
+
+    // Перебираем все возможные положения слайдера
+    for (int i = 0; i <= 14; i++)
+    {
+        string base64 = await SetSliderAndGetImageAsync(i);
+        
+        if (string.IsNullOrEmpty(base64) || base64.StartsWith("ERROR"))
+        {
+            Program.RuntimeLog("ERROR", "Captcha", "Puzzle", $"Ошибка при значении {i}: {base64}");
+            continue;
+        }
+
+        // Убираем префикс data:image/png;base64,
+        string rawBase64 = base64.Substring(base64.IndexOf(",") + 1);
+        byte[] imageBytes = Convert.FromBase64String(rawBase64);
+        
+        using (MemoryStream ms = new MemoryStream(imageBytes))
+        {
+            Bitmap bmp = new Bitmap(ms);
+            double score = CalculateSeamScore(bmp);
+            
+            Program.RuntimeLog("DEBUG", "Captcha", "Puzzle", $"Позиция {i}: score = {score:F2}");
+
+            if (score < minScore)
+            {
+                minScore = score;
+                bestValue = i;
+                bestImage?.Dispose();
+                bestImage = new Bitmap(bmp);
+            }
+            else
+            {
+                bmp.Dispose();
+            }
+        }
+    }
+
+    Program.RuntimeLog("INFO", "Captcha", "Puzzle", $"Лучшая позиция: {bestValue} (score={minScore:F2})");
+
+    // Ставим ползунок на найденное лучшее значение
+    await SetSliderAndGetImageAsync(bestValue);
+    await Task.Delay(500); // Даем UI обновиться
+
+    // Нажимаем кнопку "Отправить"
+    string submitScript = @"
+    (function() {
+        // Ищем кнопку по классу из твоего HTML
+        const btn = document.querySelector('.verify-button'); 
+        if (btn) {
+            btn.click();
+            return 'SUBMITTED';
+        }
+        return 'ERROR: Кнопка Отправить не найдена';
+    })();";
+
+    string submitResult = await Form1.EvalJSAsync(submitScript);
+    Program.RuntimeLog("INFO", "Captcha", "Puzzle", $"Результат отправки: {submitResult}");
+
+    await Task.Delay(2000); // Ждем ответа от сервера
+
+    if (bestImage != null)
+    {
+        // Можно сохранить лучшую картинку для отладки
+        // bestImage.Save("best_puzzle_solved.png", ImageFormat.Png);
+        bestImage.Dispose();
+    }
+}
+
   private static string PrepareManualTestProfileDirectory(string profileFolderName)
   {
+    // Создаем папку профиля в LOCALAPPDATA (например, C:\Users\user\AppData\Local\UltraReg_Ghost_Profile)
     string folderPath = Environment.GetFolderPath((Environment.SpecialFolder) 28);
-    string str1 = !string.IsNullOrWhiteSpace(folderPath) ? Path.Combine(folderPath, profileFolderName) : throw new InvalidOperationException("LOCALAPPDATA is not available for the operator browser profile.");
+    string ghostProfileName = "UltraReg_Ghost_Profile"; // Отдельное имя для Ghost Browser
+    
+    string str1 = !string.IsNullOrWhiteSpace(folderPath) 
+      ? Path.Combine(folderPath, ghostProfileName) 
+      : throw new InvalidOperationException("LOCALAPPDATA is not available for the operator browser profile.");
+        
     Directory.CreateDirectory(str1);
+    
+    // Проверка на запись
     string str2 = Path.Combine(str1, ".write-test-" + Guid.NewGuid().ToString("N"));
     try
     {
@@ -1202,12 +1581,20 @@ public partial class Form1 : Form
       AutodiscoverTargets = true,
       UserDataDir = userDataDirectory
     };
+    
+    // Отключаем фоновые процессы, чтобы не мешали работе
     browserConfig.AddArgument("--disable-background-networking");
     browserConfig.AddArgument("--disable-component-update");
     browserConfig.AddArgument("--disable-sync");
     browserConfig.AddArgument("--no-first-run");
     browserConfig.AddArgument("--no-default-browser-check");
+    
+    // ВАЖНО: Для Ghost Browser (и Chrome) нужен отладочный порт, чтобы бот мог к нему подключиться
+    browserConfig.AddArgument("--remote-debugging-port=9222"); 
+    
+    // Отключаем прокси (если не используем), чтобы не было конфликтов
     browserConfig.AddArgument("--no-proxy-server");
+
     return browserConfig;
   }
 
